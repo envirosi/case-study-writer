@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Case Study Writer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@700;800&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700;6..12,800&family=Raleway:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm office tool, Enviro Trees house look. IDEA: the two-page case study sheet itself, filling in as you write.
+   PICTURE: live A4 preview of the template. COLOUR: white, Enviro lime #8cc63f, deep canopy green; TYPE: Nunito Sans UI, Open Sans 800 + Raleway in the sheet.
+   LAYOUT: case details left, drafted wording + sheet preview right; stacks on phones. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f6f0,#111712);--sf:light-dark(#fff,#19211b);--ink:light-dark(#18201a,#e7eee8);--mu:light-dark(#5a675d,#9aab9e);
+--ln:light-dark(#dfe6db,#2b372e);--lime:#8cc63f;--lime2:light-dark(#5c8f1f,#a6d96a);--soft:light-dark(#eef6e2,#203020);
+--deep:light-dark(#1e3a2a,#cfe8b8);--warn:light-dark(#9a5b00,#f0b45a);--warnbg:light-dark(#fdf1dc,#33281a);--red:light-dark(#b3362f,#ef8a80);--r:10px}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;line-height:1.15;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--lime2);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--sf);border-top:6px solid var(--lime);border-bottom:1px solid var(--ln)}
+.top-in{max-width:1400px;margin:0 auto;padding:12px max(3vw,16px);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.logo{display:flex;align-items:flex-end;gap:2px;font:700 22px/1 Raleway,sans-serif;letter-spacing:.02em;color:var(--mu)}
+.logo small{display:block;color:var(--lime2);font-size:13px;margin-top:-2px}
+.top h1{font-size:19px;font-weight:800;padding-left:14px;border-left:1px solid var(--ln)}
+.top .acts{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.btn{min-height:40px;padding:8px 14px;border-radius:8px;border:1px solid var(--ln);background:var(--sf);cursor:pointer;font-weight:700;font-size:14.5px}
+.btn:hover{border-color:var(--lime2)}
+.btn.go{background:var(--lime);border-color:var(--lime);color:#13230f}
+.btn.go:hover{filter:brightness(.95)}
+.btn:disabled{opacity:.55;cursor:wait}
+.btn.sm{min-height:34px;padding:4px 10px;font-size:13.5px;font-weight:600}
+.ghost{border:0;background:none;color:var(--mu);text-decoration:underline;cursor:pointer;font-size:14px;padding:6px 2px}
+</style>
+<header class="top" id="appTop" hidden><div class="top-in">
+  <div class="logo" aria-label="Enviro Trees"><svg width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M11 2C4 7 3 14 11 22c8-8 7-15 0-20Z" fill="#8cc63f"/><path d="M11 6v18" stroke="#5c8f1f" stroke-width="1.6"/></svg><div>enviro<small>trees</small></div></div>
+  <h1>Case Study Writer</h1>
+  <div class="acts">
+    <button class="btn" id="newBtn" type="button">New case study</button>
+    <button class="btn" id="libBtn" type="button">Library <span id="libCount"></span></button>
+    <button class="btn" id="refBtn" type="button">Reference notes <span id="refCount"></span></button>
+    <button class="btn" id="teamBtn" type="button" hidden>Team <span id="pendCount"></span></button>
+    <button class="btn" id="meBtn" type="button"></button>
+  </div>
+</div></header>
+
+<style>
+.shell{max-width:1400px;margin:0 auto;padding:20px max(3vw,16px) 60px;display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);gap:24px;align-items:start}
+.panel{background:var(--sf);border:1px solid var(--ln);border-radius:var(--r);padding:18px}
+.panel h2{font-size:17px;font-weight:800;margin-bottom:2px}
+.hint{color:var(--mu);font-size:13.5px;margin:0 0 12px}
+.f{display:grid;gap:4px;margin-bottom:12px}
+.f label,.lbl{font-weight:700;font-size:14px}
+.f small{color:var(--mu);font-size:13px}
+input[type=text],select,textarea{width:100%;font-size:16px;padding:9px 11px;border:1px solid var(--ln);border-radius:8px;background:var(--bg)}
+textarea{resize:vertical;line-height:1.45}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--ln);background:var(--bg);padding:5px 10px;border-radius:99px;font-size:13.5px;cursor:pointer;min-height:34px}
+.chip[aria-pressed=true]{background:var(--deep);color:var(--sf);border-color:var(--deep)}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer;margin:4px 0}
+.chk input{width:18px;height:18px;accent-color:var(--lime2)}
+details.more{border-top:1px solid var(--ln);margin-top:6px;padding-top:10px}
+details.more summary{cursor:pointer;font-weight:700;font-size:14.5px;min-height:34px}
+.src{display:grid;gap:6px;margin-top:8px}
+.src label{display:flex;gap:8px;align-items:flex-start;font-size:14px;padding:7px 9px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);cursor:pointer}
+.src input{margin-top:3px;accent-color:var(--lime2)}
+.src em{color:var(--mu);font-style:normal;font-size:12.5px;display:block}
+.terms{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.term{font-size:12.5px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--lime2);font-weight:700;cursor:help}
+.gen{position:sticky;bottom:0;background:var(--sf);padding:12px 0 2px;margin-top:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--ln)}
+.gen .btn.go{flex:1;min-height:46px;font-size:16px}
+.status{font-size:13.5px;color:var(--mu);width:100%}
+.status.err{color:var(--red)}
+.sample{font-size:12.5px;color:var(--mu);background:var(--soft);border-radius:6px;padding:4px 8px;display:inline-block;margin-bottom:10px}
+</style>
+<div class="shell" id="appShell" hidden>
+<form class="panel" id="form" autocomplete="off">
+  <h2>Case details</h2>
+  <p class="hint">Give the facts; Claude writes the wording. It won't invent quantities, dates or feedback, and lists anything it had to assume.</p>
+  <div class="warnbar" id="aiWarn" hidden>Writing is switched off until an Anthropic API key is added in Railway. Everything else works.</div>
+  <span class="sample" id="sampleTag">Example loaded: the Hoxne fire job. Press "New case study" to start fresh.</span>
+  <div class="row2">
+    <div class="f"><label for="client">Client</label><input type="text" id="client"></div>
+    <div class="f"><label for="anon" class="lbl">Client name</label><select id="anon"><option value="named">Show client name</option><option value="anon">Anonymise (e.g. "a national loss adjuster")</option></select></div>
+  </div>
+  <div class="row2">
+    <div class="f"><label for="town">Town / site</label><input type="text" id="town"><small>Used in the overview</small></div>
+    <div class="f"><label for="region">Header location</label><input type="text" id="region"><small>e.g. Suffolk, UK</small></div>
+  </div>
+  <div class="f"><label for="jobType">Job type</label><select id="jobType"></select></div>
+  <div class="f"><label for="incident">What happened / why we were appointed</label><textarea id="incident" rows="3"></textarea></div>
+  <div class="f"><label for="spec">Specification of works</label><textarea id="spec" rows="6"></textarea><small>Paste the spec or schedule as it stands. Shorthand is fine (CR 1–1.5m, SG, arisings removed).</small></div>
+  <div class="f"><label for="site">Site conditions and complications</label><textarea id="site" rows="3"></textarea></div>
+  <div class="f"><span class="lbl">Challenges seen on site</span><small>From the Arb Knowledge Hub's "why jobs get harder" list. Tick any that applied.</small><div class="chips" id="factorChips"></div></div>
+  <div class="f"><label for="results">Results, quantities and timings</label><textarea id="results" rows="3"></textarea><small>Only real figures: metres planted, trees removed, days on site.</small></div>
+  <div class="f"><label for="feedback">Client feedback (optional)</label><textarea id="feedback" rows="2" placeholder="Leave blank unless the client actually said it"></textarea></div>
+  <details class="more" open>
+    <summary>Tone and sources</summary>
+    <div class="row2" style="margin-top:8px">
+      <div class="f"><label for="audience">Written for</label><select id="audience"><option>Insurers and loss adjusters</option><option>Commercial property and FM</option><option>Local authority / public sector</option><option>General / website</option></select></div>
+      <div class="f"><label for="level">Technical level</label><select id="level"><option value="balanced">Balanced</option><option value="plain">Plain English</option><option value="technical">Technical</option></select></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="useHub" checked> Use Arb Knowledge Hub terms</label>
+    <div class="terms" id="termHits" aria-live="polite"></div>
+    <label class="chk"><input type="checkbox" id="useLib" checked> Match house style from saved case studies</label>
+    <label class="chk"><input type="checkbox" id="useKnow" checked> Let Claude add accepted arb practice (BS 3998, why the work helps)</label>
+    <div class="src" id="refPick"></div>
+  </details>
+  <div class="gen">
+    <button class="btn go" id="genBtn" type="submit">Write the case study</button>
+    <div class="status" id="status" role="status"></div>
+  </div>
+</form>
+
+<style>
+.out{display:grid;gap:16px}
+.tabs{display:flex;gap:4px;background:var(--sf);border:1px solid var(--ln);border-radius:var(--r);padding:4px;width:max-content;max-width:100%;overflow-x:auto}
+.tabs button{border:0;background:none;padding:8px 16px;border-radius:7px;cursor:pointer;font-weight:700;font-size:14.5px;min-height:40px;white-space:nowrap}
+.tabs button[aria-selected=true]{background:var(--deep);color:var(--sf)}
+.outbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.outbar .sp{flex:1}
+.sec{background:var(--sf);border:1px solid var(--ln);border-radius:var(--r);padding:14px 16px}
+.sec header{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.sec h3{font:800 13.5px/1.2 "Open Sans",sans-serif;letter-spacing:.04em;text-transform:uppercase}
+.sec .wc{font-size:12.5px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--lime2);font-weight:700;white-space:nowrap}
+.sec .wc.over,.sec .wc.under{background:var(--warnbg);color:var(--warn)}
+.sec .tools{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.sec textarea{background:var(--sf);border-color:transparent;padding:6px 8px;margin:-6px -8px;width:calc(100% + 16px);field-sizing:content;min-height:3em}
+.sec textarea:hover,.sec textarea:focus{border-color:var(--ln);background:var(--bg)}
+.sec.busy{opacity:.55}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.meta .f{margin:0}
+.checks{background:var(--warnbg);border-radius:var(--r);padding:14px 16px}
+.checks h3{font-size:15px;color:var(--warn);margin-bottom:6px}
+.checks ul{margin:0;padding-left:20px;display:grid;gap:4px;font-size:14.5px}
+.empty{padding:40px 20px;text-align:center;color:var(--mu)}
+</style>
+<section class="out" aria-label="Drafted case study">
+  <div class="outbar">
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-v="words" type="button">Wording</button>
+      <button role="tab" aria-selected="false" data-v="sheet" type="button">Sheet preview</button>
+    </div>
+    <span class="sp"></span>
+    <button class="btn sm" id="copyAll" type="button">Copy all</button>
+    <button class="btn sm" id="dlBtn" type="button" hidden>Download .txt</button>
+    <button class="btn sm go" id="saveBtn" type="button">Save to library</button>
+  </div>
+  <div id="checks" class="checks" hidden><h3>Check before it goes out</h3><ul id="checkList"></ul></div>
+  <div id="vWords" class="out"></div>
+  <div id="vSheet" hidden></div>
+</section>
+</div>
+
+<style>
+.sheetwrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
+.pg{container-type:inline-size;background:#fff;color:#222;aspect-ratio:210/297;box-shadow:0 6px 24px rgba(0,0,0,.15);position:relative;display:flex;flex-direction:column;overflow:hidden;font-family:Raleway,sans-serif;line-height:1.5}
+.pg>*{font-size:1.75cqw}
+.pg .stripe{height:1.2cqw;background:#8cc63f;flex:none}
+.pg .hd{display:flex;justify-content:space-between;align-items:center;padding:2.6cqw 3.5cqw 1.6cqw;flex:none}
+.pg .hd .lg{font:700 4.2cqw/1 Raleway;color:#666;letter-spacing:.03em}.pg .hd .lg small{display:block;color:#8cc63f;font-size:2.4cqw;margin-left:4cqw}
+.pg .hd .url{color:#777;font-size:2.1cqw}
+.hero{position:relative;height:28cqw;flex:none;background:radial-gradient(circle at 20% 30%,#5fa83a 0 6%,transparent 7%),radial-gradient(circle at 70% 60%,#3d7f2a 0 8%,transparent 9%),radial-gradient(circle at 45% 80%,#7dbb46 0 7%,transparent 8%),radial-gradient(circle at 88% 22%,#4b9131 0 9%,transparent 10%),linear-gradient(135deg,#1f4d22,#2f6b2a 50%,#1b3f1d);background-size:cover;background-position:center;display:grid;place-content:center;text-align:center;padding:0 4cqw;cursor:pointer}
+.hero::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.25)}
+.hero>*{position:relative;z-index:1}
+.hero h2{font:800 5.6cqw/1.05 "Open Sans",sans-serif;color:#fff}
+.hero p{font:700 2.1cqw/1.35 "Open Sans",sans-serif;color:#fff;margin:1.6cqw auto 0;max-width:88cqw}
+.cs{padding:1.6cqw 3.5cqw 0;flex:none}
+.cs b.t{font:800 2.3cqw "Open Sans";display:block;margin-bottom:.6cqw}
+.cs div{font-size:1.95cqw;letter-spacing:.03em}.cs div b{font-weight:700}
+.cs hr{border:0;border-top:.25cqw solid #8cc63f;margin:1.2cqw 0 0}
+.pg h4{font:800 2.05cqw "Open Sans";margin:1.6cqw 0 .4cqw;letter-spacing:.02em;display:flex;align-items:center;gap:1cqw}
+.pg h4 i{width:2.6cqw;height:2.6cqw;border-radius:50%;background:#8cc63f;flex:none}
+.pg p,.pg li{margin:0;letter-spacing:.02em}
+.pg ul{margin:0;padding-left:3.6cqw}
+.body1{padding:0 3.5cqw;flex:1;display:grid;grid-template-columns:1fr 1fr;gap:2.2cqw;min-height:0;position:relative}
+.ov{padding:0 3.5cqw 0 6cqw;flex:none}
+.col{overflow:hidden;min-height:0}
+.ph{display:grid;gap:1.4cqw;grid-template-rows:1.35fr 1fr;grid-template-columns:1fr 1fr;padding-top:1.2cqw;padding-bottom:1.4cqw;min-height:0}
+.ph .slot:first-child{grid-column:1/-1}
+.slot{border:.3cqw solid #8cc63f;background:#eef4e6 center/cover no-repeat;display:grid;place-content:center;color:#7a9a5a;font-size:1.8cqw;cursor:pointer;text-align:center;min-height:0}
+.slot.has{color:transparent}
+.ft{flex:none;background:#8cc63f;color:#fff;font-size:1.45cqw;padding:1cqw 3.5cqw;display:flex;gap:2.4cqw;flex-wrap:wrap;margin-top:auto}
+.pn{position:absolute;right:5cqw;bottom:4cqw;font-size:3cqw;color:#222}
+.body2{padding:0 3.5cqw;display:grid;grid-template-columns:1fr 1fr;gap:4cqw;flex:none}
+.ph2{display:grid;grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:1.4cqw;padding:2cqw 7cqw 9cqw;flex:1;min-height:0}
+.ph2 .slot:nth-child(1),.ph2 .slot:nth-child(4){grid-row:1/3}
+.over-flag{position:absolute;left:3.5cqw;bottom:.4cqw;background:#b3362f;color:#fff;font:700 1.7cqw "Nunito Sans";padding:.3cqw 1.2cqw;border-radius:1cqw;z-index:2}
+.sheetnote{font-size:13.5px;color:var(--mu);margin:0 0 10px}
+</style>
+
+<style>
+dialog{border:1px solid var(--ln);border-radius:14px;background:var(--sf);color:var(--ink);padding:0;width:min(760px,94vw);max-height:88vh}
+dialog::backdrop{background:rgba(10,20,12,.5)}
+.dh{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--ln);position:sticky;top:0;background:var(--sf)}
+.dh h2{font-size:18px;font-weight:800;flex:1}
+.db{padding:16px 18px;display:grid;gap:10px}
+.item{border:1px solid var(--ln);border-radius:var(--r);padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:start}
+.item b{font-size:15.5px}.item small{color:var(--mu);font-size:13px;grid-column:1}
+.item .ia{grid-row:1/3;grid-column:2;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.links{display:grid;gap:6px;font-size:14.5px}
+.links a{color:var(--lime2);font-weight:700}
+.links span{color:var(--mu);font-size:13px;display:block}
+@media(max-width:900px){.shell{grid-template-columns:1fr}.gen{position:static}}
+@media(max-width:600px){.row2{grid-template-columns:1fr}.top h1{border:0;padding:0;font-size:17px}.top .acts{margin-left:0;width:100%}.item{grid-template-columns:1fr}.item .ia{grid-row:auto;grid-column:1;justify-content:flex-start}}
+</style>
+<dialog id="libDlg" aria-labelledby="libH"><div class="dh"><h2 id="libH">Case study library</h2><button class="btn sm" type="button" data-close>Close</button></div>
+  <div class="db"><p class="hint" style="margin:0">Saved case studies are shared with everyone on the team. The writer reads the closest two as house-style examples, so the more you save, the more consistent the wording gets.</p><div id="libList"></div></div></dialog>
+
+<dialog id="refDlg" aria-labelledby="refH"><div class="dh"><h2 id="refH">Reference notes</h2><button class="btn sm" type="button" data-close>Close</button></div>
+  <div class="db">
+    <p class="hint" style="margin:0">Paste the useful part of a guide here once (from the ET Municipal Library on Tree Network, a British Standard summary, a method note) and tick it on any case study that needs it.</p>
+    <div class="row2"><div class="f"><label for="rTitle">Title</label><input type="text" id="rTitle" placeholder="e.g. Phosphite treatment after fire damage"></div>
+    <div class="f"><label for="rSrc">Source link (optional)</label><input type="text" id="rSrc" placeholder="https://…"></div></div>
+    <div class="f"><label for="rText">Extract</label><textarea id="rText" rows="5"></textarea><small>Up to about 600 words. Claude uses it for accuracy and phrasing, not to copy.</small></div>
+    <div><button class="btn go sm" type="button" id="rAdd">Add reference</button> <span class="status" id="rStatus"></span></div>
+    <div id="refList"></div>
+    <details class="more"><summary>Trusted places to pull extracts from</summary><div class="links" id="trusted" style="margin-top:8px"></div></details>
+  </div></dialog>
+
+<style>
+.warnbar{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:8px 10px;font-size:14px;font-weight:600;margin-bottom:10px}
+.auth{min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:linear-gradient(160deg,var(--soft),var(--bg) 60%)}
+.authcard{width:min(420px,100%);background:var(--sf);border:1px solid var(--ln);border-top:6px solid var(--lime);border-radius:14px;padding:26px 24px}
+.authcard h1{font-size:24px;font-weight:800;margin:14px 0 4px}
+.authcard .btn.go{width:100%;min-height:46px;font-size:16px;margin-top:4px}
+.authcard input{background:var(--bg)}
+.switch{text-align:center;margin-top:12px;font-size:14.5px}
+.switch button{border:0;background:none;color:var(--lime2);font-weight:800;cursor:pointer;text-decoration:underline;padding:6px}
+.amsg{font-size:14px;min-height:20px;color:var(--red);margin:4px 0 0}
+.utbl{width:100%;border-collapse:collapse;font-size:14.5px}
+.utbl td,.utbl th{text-align:left;padding:8px 6px;border-bottom:1px solid var(--ln);vertical-align:top}
+.utbl th{font-size:13px;color:var(--mu)}
+.utbl td:last-child{text-align:right;white-space:nowrap}
+.badge{font-size:12px;font-weight:800;padding:2px 8px;border-radius:99px;white-space:nowrap}
+.b-pending{background:var(--warnbg);color:var(--warn)}.b-approved{background:var(--soft);color:var(--lime2)}.b-rejected{background:var(--bg);color:var(--mu)}
+</style>
+<main class="auth" id="authView" hidden>
+  <form class="authcard" id="authForm" autocomplete="on">
+    <div class="logo" aria-label="Enviro Trees"><svg width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M11 2C4 7 3 14 11 22c8-8 7-15 0-20Z" fill="#8cc63f"/><path d="M11 6v18" stroke="#5c8f1f" stroke-width="1.6"/></svg><div>enviro<small>trees</small></div></div>
+    <h1 id="authH">Case Study Writer</h1>
+    <p class="hint" id="authSub">Sign in with your work email.</p>
+    <div class="f" id="nameF" hidden><label for="aName">Your name</label><input type="text" id="aName" autocomplete="name"></div>
+    <div class="f"><label for="aEmail">Email</label><input type="text" id="aEmail" inputmode="email" autocomplete="email"></div>
+    <div class="f"><label for="aPw">Password</label><input type="password" id="aPw" autocomplete="current-password" style="width:100%;font-size:16px;padding:9px 11px;border:1px solid var(--ln);border-radius:8px;background:var(--bg)"><small id="pwHint" hidden>At least 10 characters.</small></div>
+    <button class="btn go" type="submit" id="authGo">Sign in</button>
+    <p class="amsg" id="authMsg" role="alert"></p>
+    <div class="switch" id="authSwitch">New here? <button type="button" id="toSignup">Create an account</button></div>
+  </form>
+</main>
+<main class="auth" id="pendView" hidden>
+  <div class="authcard">
+    <div class="logo"><div>enviro<small>trees</small></div></div>
+    <h1>Waiting for approval</h1>
+    <p>Thanks, <span id="pendName"></span>. Your account has been created and is waiting for Simon to approve it. Once he has, sign in again or refresh this page.</p>
+    <button class="btn" type="button" id="pendRefresh">Check again</button> <button class="ghost" type="button" id="pendOut">Sign out</button>
+  </div>
+</main>
+<dialog id="teamDlg" aria-labelledby="teamH"><div class="dh"><h2 id="teamH">Team</h2><button class="btn sm" type="button" data-close>Close</button></div>
+  <div class="db"><p class="hint" style="margin:0" id="usage"></p><div style="overflow-x:auto"><table class="utbl"><thead><tr><th>Name</th><th>Status</th><th>Drafts this month</th><th></th></tr></thead><tbody id="teamRows"></tbody></table></div></div></dialog>
+<dialog id="meDlg" aria-labelledby="meH"><div class="dh"><h2 id="meH">Your account</h2><button class="btn sm" type="button" data-close>Close</button></div>
+  <form class="db" id="pwForm"><p style="margin:0" id="meInfo"></p>
+    <div class="row2"><div class="f"><label for="pCur">Current password</label><input type="password" id="pCur" autocomplete="current-password" style="width:100%;font-size:16px;padding:9px 11px;border:1px solid var(--ln);border-radius:8px;background:var(--bg)"></div>
+    <div class="f"><label for="pNew">New password</label><input type="password" id="pNew" autocomplete="new-password" style="width:100%;font-size:16px;padding:9px 11px;border:1px solid var(--ln);border-radius:8px;background:var(--bg)"></div></div>
+    <div><button class="btn sm" type="submit">Change password</button> <span class="status" id="pwMsg"></span></div>
+    <div style="border-top:1px solid var(--ln);padding-top:12px"><button class="btn" type="button" id="logout">Sign out</button></div></form></dialog>
+<input type="file" id="fileIn" accept="image/*" hidden>
+
+
+<script src="/shared.js"></script>
+<script>
+{
+const {HUB,LIMITS,EXAMPLE_IN,EXAMPLE_OUT,lines,matchTerms}=window.SHARED;
+const JOBS=["Fire-damaged tree management","Storm and windblow damage","Subsidence mitigation","Tree inspection and safety works","Ash dieback management","Vegetation and boundary management","Replanting and reinstatement","TPO / Conservation Area works","Utility and highway clearance","Other"];
+const FACTORS=["Restricted access","Targets under the tree","Tree condition (dead, decayed, unsafe to climb)","Overhead lines","Road or footway nearby","Protected tree or area","Wildlife / nesting season","Size and lean","Ivy and climbers","Ground and slope","Waste volume and removal","Third-party land","Water nearby","Time restrictions"];
+const TRUSTED=[["ET Municipal Library (Tree Network)","https://tree-network-production.up.railway.app","Our own shelf of free trusted guidance. Sign in, open the item and paste the relevant part."],["Arboricultural Association","https://www.trees.org.uk","Guidance notes and industry good practice."],["Forest Research","https://www.forestresearch.gov.uk","Disease and pest background, e.g. ash dieback."],["GOV.UK: Tree Preservation Orders and Conservation Areas","https://www.gov.uk/guidance/tree-preservation-orders-and-trees-in-conservation-areas","Consent and notice rules."],["HSE: tree work","https://www.hse.gov.uk/treework/","Safety in tree work."]];
+const SECS=[["overview","Project overview","Two short paragraphs"],["challenges","Challenges","One per line"],["solutions","Solutions","One per line"],["results","Results","One paragraph"],["outcome","Outcome","One paragraph"]];
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const words=s=>(String(s||"").trim().match(/\S+/g)||[]).length;
+const IDS=["client","anon","town","region","jobType","incident","spec","site","results","feedback","audience","level"];
+let me=null,aiReady=false,factors=new Set(),out=null,refs=[],lib=[],pickedRefs=new Set(),photos={},slotTarget=null,currentId=null;
+
+async function api(path,opts={}){
+  const r=await fetch(path,{method:opts.method||(opts.body?"POST":"GET"),headers:opts.body?{"Content-Type":"application/json"}:{},body:opts.body?JSON.stringify(opts.body):undefined,credentials:"same-origin"});
+  let j={};try{j=await r.json();}catch(e){}
+  if(r.status===401&&!opts.quiet){showAuth();}
+  if(!r.ok)throw Object.assign(new Error(j.error||"Something went wrong. Try again."),{status:r.status});
+  return j;
+}
+
+/* ---------- Auth ---------- */
+let signup=false;
+function setAuthMode(s){signup=s;$("#nameF").hidden=!s;$("#pwHint").hidden=!s;$("#authGo").textContent=s?"Create account":"Sign in";$("#authSub").textContent=s?"Use your work email. Simon approves new accounts before they can write.":"Sign in with your work email.";$("#aPw").autocomplete=s?"new-password":"current-password";$("#authSwitch").innerHTML=s?`Already have an account? <button type="button" id="toSignup">Sign in</button>`:`New here? <button type="button" id="toSignup">Create an account</button>`;$("#authMsg").textContent="";}
+$("#authSwitch").addEventListener("click",e=>{if(e.target.id==="toSignup")setAuthMode(!signup);});
+$("#authForm").addEventListener("submit",async e=>{e.preventDefault();const b=$("#authGo");b.disabled=true;$("#authMsg").textContent="";
+  try{const j=await api(signup?"/api/signup":"/api/login",{body:{name:$("#aName").value,email:$("#aEmail").value,password:$("#aPw").value},quiet:1});$("#aPw").value="";me=j.user;route();}
+  catch(err){$("#authMsg").textContent=err.message;}finally{b.disabled=false;}});
+function showOnly(id){["authView","pendView"].forEach(v=>$("#"+v).hidden=v!==id);const app=id==="app";$("#appTop").hidden=!app;$("#appShell").hidden=!app;}
+function showAuth(){me=null;setAuthMode(false);showOnly("authView");}
+function route(){
+  if(!me)return showAuth();
+  if(me.status!=="approved"){$("#pendName").textContent=me.name;showOnly("pendView");return;}
+  showOnly("app");$("#meBtn").textContent=me.name.split(" ")[0];$("#teamBtn").hidden=!me.isAdmin;$("#aiWarn").hidden=aiReady;
+  loadDraft();loadShared();if(me.isAdmin)loadTeam(false);
+}
+async function boot(){try{const j=await api("/api/me",{quiet:1});me=j.user;aiReady=j.aiReady;}catch(e){me=null;}route();}
+$("#pendRefresh").addEventListener("click",boot);
+async function logout(){try{await api("/api/logout",{body:{}});}catch(e){}document.querySelectorAll("dialog[open]").forEach(d=>d.close());showAuth();}
+$("#pendOut").addEventListener("click",logout);$("#logout").addEventListener("click",logout);
+$("#meBtn").addEventListener("click",()=>{$("#meInfo").textContent=`${me.name} · ${me.email}${me.isAdmin?" · admin":""}`;$("#pwMsg").textContent="";$("#meDlg").showModal();});
+$("#pwForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/password",{body:{current:$("#pCur").value,next:$("#pNew").value}});$("#pwMsg").textContent="Password changed.";$("#pCur").value=$("#pNew").value="";}catch(err){$("#pwMsg").textContent=err.message;}});
+
+/* ---------- Team (admin) ---------- */
+async function loadTeam(open){
+  try{const j=await api("/api/admin/users");const p=j.users.filter(u=>u.status==="pending").length;$("#pendCount").textContent=p?`(${p} waiting)`:"";
+    const m=j.month;$("#usage").textContent=`This month: ${m.n} drafts, about ${(Number(m.i)/1000).toFixed(0)}k input and ${(Number(m.o)/1000).toFixed(0)}k output tokens.`;
+    $("#teamRows").innerHTML=j.users.map(u=>`<tr><td><b>${esc(u.name)}</b>${u.is_admin?" · admin":""}<br><small class="hint">${esc(u.email)}</small></td><td><span class="badge b-${esc(u.status)}">${esc(u.status)}</span></td><td>${u.month_drafts}</td><td>${u.id===me.id?"You":
+      (u.status!=="approved"?`<button class="btn sm go" type="button" data-u="${u.id}" data-s="approved">Approve</button> `:"")+
+      (u.status==="pending"?`<button class="btn sm" type="button" data-u="${u.id}" data-s="rejected">Decline</button>`:u.status==="approved"?`<button class="btn sm" type="button" data-u="${u.id}" data-s="rejected">Remove access</button> <button class="btn sm" type="button" data-u="${u.id}" data-a="${!u.is_admin}">${u.is_admin?"Remove admin":"Make admin"}</button>`:`<button class="btn sm" type="button" data-u="${u.id}" data-del="1">Delete</button>`)}</td></tr>`).join("");
+    if(open)$("#teamDlg").showModal();
+  }catch(err){if(open)status(err.message,1);}
+}
+$("#teamBtn").addEventListener("click",()=>loadTeam(true));
+$("#teamRows").addEventListener("click",async e=>{const b=e.target.closest("[data-u]");if(!b)return;
+  if(b.dataset.del&&!b.dataset.sure){b.dataset.sure=1;b.textContent="Confirm delete";return;}
+  const body=b.dataset.s?{status:b.dataset.s}:b.dataset.a?{isAdmin:b.dataset.a==="true"}:{remove:true};
+  b.disabled=true;try{await api("/api/admin/users/"+b.dataset.u,{body});await loadTeam(false);}catch(err){b.disabled=false;b.textContent=err.message;}});
+
+/* ---------- Form ---------- */
+$("#jobType").innerHTML=JOBS.map(j=>`<option>${esc(j)}</option>`).join("");
+function drawFactors(){$("#factorChips").innerHTML=FACTORS.map(f=>`<button type="button" class="chip" aria-pressed="${factors.has(f)}" data-f="${esc(f)}">${esc(f)}</button>`).join("");}
+$("#factorChips").addEventListener("click",e=>{const b=e.target.closest(".chip");if(!b)return;const f=b.dataset.f;factors.has(f)?factors.delete(f):factors.add(f);drawFactors();persist();});
+$("#trusted").innerHTML=TRUSTED.map(([t,u,d])=>`<div><a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a><span>${esc(d)}</span></div>`).join("");
+function readIn(){const o={};IDS.forEach(k=>o[k]=$("#"+k).value.trim());o.factors=[...factors];return o;}
+function writeIn(o){IDS.forEach(k=>{const el=$("#"+k);el.value=o[k]??(el.tagName==="SELECT"?el.options[0].value:"");});factors=new Set(o.factors||[]);drawFactors();scanTerms();}
+const dkey=()=>"csw-draft-"+(me?me.id:"x");
+function persist(){if(!me||me.status!=="approved")return;try{localStorage.setItem(dkey(),JSON.stringify({in:readIn(),out,currentId,example:!$("#sampleTag").hidden}))}catch(e){}}
+function scanTerms(){
+  const i=readIn();const hits=$("#useHub").checked?matchTerms([i.incident,i.spec,i.site,i.results,i.factors.join(" ")].join(" ")):[];
+  $("#termHits").innerHTML=hits.length?hits.map(([t,a,d])=>`<span class="term" title="${esc(d)}">${esc(a||t)}</span>`).join(""):`<span class="hint" style="margin:0">No hub terms spotted yet.</span>`;
+}
+
+/* ---------- Output ---------- */
+function fitTag(k,v){const n=words(v),[lo,hi]=LIMITS[k];const c=n>hi?"over":n<lo&&n>0?"under":"";const t=n>hi?`${n} words · trim to ${hi}`:n<lo&&n>0?`${n} words · a bit short`:`${n} words · fits`;return `<span class="wc ${c}" data-wc="${k}">${t}</span>`;}
+function drawOut(){
+  $("#saveBtn").textContent=currentId?"Update in library":"Save to library";
+  if(!out){$("#vWords").innerHTML=`<div class="panel empty">Fill in the case details and press <b>Write the case study</b>. The wording appears here, section by section, ready to edit.</div>`;$("#checks").hidden=true;drawSheet();return;}
+  const alt=$("#level").value==="plain";
+  $("#vWords").innerHTML=`<div class="sec"><header><h3>Heading and details</h3></header><div class="meta">
+    <div class="f"><label for="o-title">Title</label><input type="text" id="o-title" data-k="title" value="${esc(out.title)}"></div>
+    <div class="f"><label for="o-service">Service provided</label><input type="text" id="o-service" data-k="service" value="${esc(out.service)}"></div></div>
+    <div class="f" style="margin:10px 0 0"><label for="o-subtitle">Strapline</label><textarea id="o-subtitle" data-k="subtitle" rows="2">${esc(out.subtitle)}</textarea></div></div>`+
+  SECS.map(([k,label,hint])=>`<div class="sec" id="sec-${k}"><header><h3>${esc(label)}</h3>${fitTag(k,out[k])}<div class="tools">
+    <button class="btn sm" type="button" data-re="${k}" data-how="rewrite">Rewrite</button>
+    <button class="btn sm" type="button" data-re="${k}" data-how="shorter">Shorter</button>
+    <button class="btn sm" type="button" data-re="${k}" data-how="${alt?"technical":"plain"}">${alt?"More technical":"Plainer"}</button>
+    <button class="btn sm" type="button" data-copy="${k}">Copy</button></div></header>
+    <textarea data-k="${k}" rows="4" aria-label="${esc(label)} (${esc(hint)})">${esc(out[k])}</textarea></div>`).join("");
+  const ck=out.checks||[];$("#checks").hidden=!ck.length;$("#checkList").innerHTML=ck.map(c=>`<li>${esc(c)}</li>`).join("");
+  drawSheet();
+}
+$("#vWords").addEventListener("input",e=>{const k=e.target.dataset.k;if(!k||!out)return;out[k]=e.target.value;const w=document.querySelector(`[data-wc="${k}"]`);if(w)w.outerHTML=fitTag(k,out[k]);persist();sheetSoon();});
+
+/* ---------- Sheet preview ---------- */
+const FOOT=`<div class="ft"><span>CONTACT US:</span><span>www.envirotrees.uk</span><span>admin@envirotrees.uk</span><span>020 4520 6077</span><span>Century Buildings, St Marys Parsonage Manchester</span></div>`;
+function head(o,i){const cl=i.anon==="anon"?"(anonymised)":i.client;return `<div class="stripe"></div><div class="hd"><div class="lg">enviro<small>trees</small></div><div class="url">envirotrees.uk</div></div>
+ <div class="hero" data-slot="hero" style="${photos.hero?`background-image:url(${photos.hero})`:""}" title="Click to add a banner photo"><h2>${esc(o.title)}</h2><p>${esc(o.subtitle)}</p></div>
+ <div class="cs"><b class="t">CASE STUDY</b><div><b>Client</b>: ${esc(cl)}</div><div><b>Location</b>: ${esc(i.region)}</div><div><b>Service Provided</b>: ${esc(o.service)}</div><hr></div>`;}
+const slot=(id,lab)=>`<div class="slot ${photos[id]?"has":""}" data-slot="${id}" style="${photos[id]?`background-image:url(${photos[id]})`:""}">${lab}</div>`;
+function drawSheet(){
+  const o=out||EXAMPLE_OUT,i=readIn();
+  $("#vSheet").innerHTML=`<p class="sheetnote">A close copy of the template, to check the wording fits. Click a photo box to drop in a site photo; photos stay on this device and aren't saved. A red tag means that column is too long for the page.</p><div class="sheetwrap">
+  <div class="pg">${head(o,i)}
+    <div class="ov"><h4 style="margin-left:-2.6cqw"><i></i>PROJECT OVERVIEW</h4>${lines(o.overview).map(p=>`<p>${esc(p)}</p>`).join("")}</div>
+    <div class="body1"><div class="col" data-fit><h4><i></i>CHALLENGES</h4><ul>${lines(o.challenges).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
+      <h4><i></i>SOLUTIONS</h4><ul>${lines(o.solutions).map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>
+      <div class="ph">${slot("a","Main site photo")}${slot("b","Before")}${slot("c","During")}</div></div>
+    <span class="pn" style="bottom:5.5cqw">1</span>${FOOT}</div>
+  <div class="pg">${head(o,i)}
+    <div class="body2"><div><h4><i></i>RESULTS</h4><p>${esc(o.results)}</p></div><div><h4><i></i>OUTCOME</h4><p>${esc(o.outcome)}</p></div></div>
+    <div class="ph2">${slot("d","After")}${slot("e","After")}${slot("f","After")}${slot("g","After")}</div>
+    <span class="pn" style="bottom:5.5cqw">2</span>${FOOT}</div></div>`;
+  requestAnimationFrame(()=>document.querySelectorAll("[data-fit]").forEach(c=>{if(c.scrollHeight>c.clientHeight+2)c.insertAdjacentHTML("beforeend",`<span class="over-flag">Too long for page 1: trim challenges or solutions</span>`);}));
+}
+let st;const sheetSoon=()=>{clearTimeout(st);st=setTimeout(()=>{if(!$("#vSheet").hidden)drawSheet();},300);};
+$("#vSheet").addEventListener("click",e=>{const s=e.target.closest("[data-slot]");if(!s)return;slotTarget=s.dataset.slot;$("#fileIn").value="";$("#fileIn").click();});
+$("#fileIn").addEventListener("change",()=>{const f=$("#fileIn").files[0];if(!f||!slotTarget)return;if(photos[slotTarget])URL.revokeObjectURL(photos[slotTarget]);photos[slotTarget]=URL.createObjectURL(f);drawSheet();});
+document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b)return;document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));const s=b.dataset.v==="sheet";$("#vSheet").hidden=!s;$("#vWords").hidden=s;if(s)drawSheet();});
+
+/* ---------- Generate ---------- */
+const status=(t,err)=>{$("#status").textContent=t;$("#status").className="status"+(err?" err":"");};
+const genBody=()=>({input:readIn(),refIds:[...pickedRefs],useHub:$("#useHub").checked,useLib:$("#useLib").checked,useKnow:$("#useKnow").checked});
+$("#form").addEventListener("submit",async e=>{
+  e.preventDefault();const i=readIn();if(!i.spec&&!i.incident){status("Add at least what happened or the spec of works.",1);return;}
+  const b=$("#genBtn");b.disabled=true;status("Writing the case study… this takes about 20 seconds.");
+  try{const j=await api("/api/generate",{body:{...genBody(),mode:"full"}});out=j.result;$("#sampleTag").hidden=true;drawOut();persist();status("Draft ready. Edit anything directly, or use Rewrite / Shorter on a section.");}
+  catch(err){status(err.message,1);}finally{b.disabled=false;}
+});
+$("#vWords").addEventListener("click",async e=>{
+  const c=e.target.closest("[data-copy]");if(c){copy(out[c.dataset.copy],c);return;}
+  const r=e.target.closest("[data-re]");if(!r||!out)return;
+  const k=r.dataset.re,sec=$("#sec-"+k);sec.classList.add("busy");r.disabled=true;
+  try{const j=await api("/api/generate",{body:{...genBody(),mode:"section",section:k,how:r.dataset.how,current:out}});out[k]=j.value||out[k];drawOut();persist();}
+  catch(err){status(err.message,1);}finally{sec.classList.remove("busy");r.disabled=false;}
+});
+
+/* ---------- Copy / download ---------- */
+function plain(){if(!out)return "";const i=readIn(),b=s=>lines(s).map(x=>"• "+x).join("\n");
+  return `${out.title}\n${out.subtitle}\n\nCASE STUDY\nClient: ${i.anon==="anon"?"":i.client}\nLocation: ${i.region}\nService Provided: ${out.service}\n\nPROJECT OVERVIEW\n${lines(out.overview).join("\n")}\n\nCHALLENGES\n${b(out.challenges)}\n\nSOLUTIONS\n${b(out.solutions)}\n\nRESULTS\n${out.results}\n\nOUTCOME\n${out.outcome}\n`;}
+async function copy(text,btn){try{await navigator.clipboard.writeText(text);const t=btn.textContent;btn.textContent="Copied";setTimeout(()=>btn.textContent=t,1400);}catch(e){status("Copy was blocked. Select the text and copy it by hand.",1);}}
+$("#copyAll").addEventListener("click",e=>{if(out)copy(plain(),e.currentTarget);});
+$("#dlBtn").hidden=false;
+$("#dlBtn").addEventListener("click",()=>{if(!out)return;const name=(out.title||"case-study").replace(/[^A-Za-z0-9 -]/g,"").trim().replace(/\s+/g,"-");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([plain()],{type:"text/plain"}));a.download=name+".txt";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);});
+
+/* ---------- Library & references ---------- */
+const mine=x=>me&&(x.user_id===me.id||me.isAdmin);
+async function loadShared(){
+  try{const [l,r]=await Promise.all([api("/api/library"),api("/api/refs")]);lib=l.items;refs=r.items;[...pickedRefs].forEach(id=>{if(!refs.some(x=>x.id===id))pickedRefs.delete(id);});drawLib();drawRefs();}
+  catch(err){$("#libCount").textContent="(offline)";}
+}
+function drawLib(){
+  $("#libCount").textContent=lib.length?`(${lib.length})`:"";
+  $("#libList").innerHTML=lib.length?lib.map(x=>`<div class="item"><b>${esc(x.title)}</b><small>${esc(x.client||"Client not named")} · ${esc(x.region)} · ${esc(x.job_type)} · ${esc(x.author||"former user")}, ${esc(new Date(x.created_at).toLocaleDateString("en-GB"))}</small>
+    <div class="ia"><button class="btn sm" type="button" data-open="${x.id}">Open</button>${mine(x)?`<button class="btn sm" type="button" data-del="${x.id}">Remove</button>`:""}</div></div>`).join(""):`<p class="empty">No case studies saved yet. Save your first one and it becomes a style example for the next.</p>`;
+}
+function drawRefs(){
+  $("#refCount").textContent=refs.length?`(${refs.length})`:"";
+  $("#refList").innerHTML=refs.map(r=>`<div class="item"><b>${esc(r.title)}</b><small>${r.source&&/^https:\/\//.test(r.source)?`<a href="${esc(r.source)}" target="_blank" rel="noopener">${esc(r.source)}</a> · `:""}${words(r.body)} words · ${esc(r.author||"former user")}</small><div class="ia">${mine(r)?`<button class="btn sm" type="button" data-rdel="${r.id}">Remove</button>`:""}</div></div>`).join("");
+  $("#refPick").innerHTML=refs.length?`<span class="lbl" style="margin-top:6px">Reference notes for this case</span>`+refs.map(r=>`<label><input type="checkbox" data-pick="${r.id}" ${pickedRefs.has(r.id)?"checked":""}><span>${esc(r.title)}<em>${words(r.body)} words${r.source?" · "+esc(r.source):""}</em></span></label>`).join(""):`<p class="hint" style="margin:6px 0 0">No reference notes yet. Add extracts from the Tree Network library under <b>Reference notes</b>.</p>`;
+}
+$("#refPick").addEventListener("change",e=>{const id=+e.target.dataset.pick;if(!id)return;e.target.checked?pickedRefs.add(id):pickedRefs.delete(id);});
+$("#saveBtn").addEventListener("click",async e=>{
+  if(!out){status("Write a case study first.",1);return;}
+  const b=e.currentTarget;b.disabled=true;
+  try{const j=await api("/api/library",{body:{id:currentId,sections:out,inputs:readIn()}});currentId=j.id;persist();b.textContent="Saved";setTimeout(()=>drawOut(),1400);loadShared();}
+  catch(err){status(err.message,1);}finally{b.disabled=false;}
+});
+$("#libList").addEventListener("click",async e=>{
+  const o=e.target.closest("[data-open]"),d=e.target.closest("[data-del]");
+  if(o){const x=lib.find(l=>l.id===+o.dataset.open);if(!x)return;writeIn(x.inputs||{});out={...x.sections,checks:[]};currentId=mine(x)?x.id:null;$("#sampleTag").hidden=true;drawOut();persist();$("#libDlg").close();}
+  if(d){if(d.dataset.sure){try{await api("/api/library/"+d.dataset.del,{method:"DELETE"});if(currentId===+d.dataset.del){currentId=null;drawOut();}loadShared();}catch(err){d.textContent=err.message;}}else{d.dataset.sure=1;d.textContent="Confirm remove";}}
+});
+$("#rAdd").addEventListener("click",async()=>{
+  const t=$("#rTitle").value.trim(),s=$("#rSrc").value.trim(),x=$("#rText").value.trim();
+  if(!t||!x){$("#rStatus").textContent="Add a title and the extract.";return;}
+  try{await api("/api/refs",{body:{title:t,source:s,body:x}});["rTitle","rSrc","rText"].forEach(k=>$("#"+k).value="");$("#rStatus").textContent="Added.";loadShared();}
+  catch(err){$("#rStatus").textContent=err.message;}
+});
+$("#refList").addEventListener("click",async e=>{const d=e.target.closest("[data-rdel]");if(!d)return;if(d.dataset.sure){try{await api("/api/refs/"+d.dataset.rdel,{method:"DELETE"});loadShared();}catch(err){d.textContent=err.message;}}else{d.dataset.sure=1;d.textContent="Confirm remove";}});
+
+/* ---------- Dialogs, new, inputs ---------- */
+$("#libBtn").addEventListener("click",()=>{loadShared();drawLib();$("#libDlg").showModal();});
+$("#refBtn").addEventListener("click",()=>{drawRefs();$("#refDlg").showModal();});
+document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>b.closest("dialog").close()));
+$("#newBtn").addEventListener("click",e=>{const b=e.currentTarget;if(!b.dataset.sure&&(out||readIn().spec)){b.dataset.sure=1;b.textContent="Clear everything?";setTimeout(()=>{delete b.dataset.sure;b.textContent="New case study";},3000);return;}
+  delete b.dataset.sure;b.textContent="New case study";writeIn({audience:$("#audience").value,level:$("#level").value});out=null;currentId=null;pickedRefs.clear();Object.values(photos).forEach(u=>URL.revokeObjectURL(u));photos={};$("#sampleTag").hidden=true;drawOut();drawRefs();persist();status("");});
+let it;$("#form").addEventListener("input",()=>{clearTimeout(it);it=setTimeout(()=>{scanTerms();persist();sheetSoon();},350);});
+$("#useHub").addEventListener("change",scanTerms);
+
+/* ---------- Boot ---------- */
+function loadDraft(){
+  let saved=null;try{saved=JSON.parse(localStorage.getItem(dkey())||"null");}catch(e){}
+  pickedRefs.clear();
+  if(saved&&saved.in){writeIn(saved.in);out=saved.out||null;currentId=saved.currentId||null;$("#sampleTag").hidden=!saved.example;}
+  else{writeIn(EXAMPLE_IN);out={...EXAMPLE_OUT};currentId=null;$("#sampleTag").hidden=false;}
+  drawOut();
+}
+boot();
+}
+</script>
+</body>
+</html>
