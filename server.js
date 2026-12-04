@@ -317,8 +317,9 @@ app.post("/api/generate", needUser, wrap(async (req, res) => {
   let msg;
   try {
     msg = await anthropic.messages.create({
-      model: MODEL, max_tokens: 2500, system,
-      tools: [tool], tool_choice: { type: "tool", name: tool.name },
+      model: MODEL, max_tokens: 8000,
+      system: system + `\n\nRESPONSE FORMAT: Reply only by calling the ${tool.name} tool once. Do not write anything else.`,
+      tools: [tool], tool_choice: { type: "auto" },
       messages: [{ role: "user", content: userMsg }],
     });
   } catch (e) {
@@ -329,7 +330,14 @@ app.post("/api/generate", needUser, wrap(async (req, res) => {
       : "Claude couldn't write the draft just now. Try again.";
     return fail(res, 502, m);
   }
-  const use = (msg.content || []).find(c => c.type === "tool_use");
+  let use = (msg.content || []).find(c => c.type === "tool_use" && c.name === tool.name);
+  if (!use) {
+    // Fallback: the model answered in text. Pull out the JSON object if there is one.
+    const text = (msg.content || []).filter(c => c.type === "text").map(c => c.text).join("\n");
+    const a = text.indexOf("{"), b = text.lastIndexOf("}");
+    if (a >= 0 && b > a) { try { use = { input: JSON.parse(text.slice(a, b + 1)) }; } catch (e) {} }
+    if (!use) console.error("No tool call in reply", msg.stop_reason, text.slice(0, 300));
+  }
   q(`INSERT INTO csw_usage (user_id, kind, input_tokens, output_tokens) VALUES ($1,$2,$3,$4)`,
     [req.user.id, mode, msg.usage && msg.usage.input_tokens, msg.usage && msg.usage.output_tokens]).catch(() => {});
   if (!use) return fail(res, 502, "Claude's reply came back empty. Try again.");
