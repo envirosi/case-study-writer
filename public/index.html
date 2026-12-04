@@ -179,7 +179,7 @@ details.more summary{cursor:pointer;font-weight:700;font-size:14.5px;min-height:
       <p class="hint">A photo-style background for the title banner, made by OpenAI's image model. It is an illustration, not a photo of this site: use it for the banner only, never as a before or after photo.</p>
       <div class="warnbar" id="imgWarn" hidden>Banner images are switched off until an OpenAI API key is added in Railway. Shot lists and diagrams still work.</div>
       <div class="f"><label for="bPrompt">Describe the banner</label><textarea id="bPrompt" rows="3" placeholder="Plan the photos first for two suggestions, or write your own, e.g. aerial view of a mature English oak canopy in late summer"></textarea><div class="chips" id="bSugs"></div></div>
-      <button class="btn go" type="button" id="banBtn">Generate banner</button> <span class="status" id="banStatus"></span>
+      <button class="btn go" type="button" id="banBtn">Generate banner</button> <button class="btn" type="button" id="banUp">Upload your own banner</button> <span class="status" id="banStatus"></span>
       <div id="banOut"></div>
     </div>
   </div>
@@ -221,7 +221,10 @@ details.more summary{cursor:pointer;font-weight:700;font-size:14.5px;min-height:
 .pg .hd{display:flex;justify-content:space-between;align-items:center;padding:2.6cqw 3.5cqw 1.6cqw;flex:none}
 .pg .hd .lg{font:700 4.2cqw/1 Raleway;color:#666;letter-spacing:.03em}.pg .hd .lg small{display:block;color:#8cc63f;font-size:2.4cqw;margin-left:4cqw}
 .pg .hd .url{color:#777;font-size:2.1cqw}
-.hero{position:relative;height:28cqw;flex:none;background:radial-gradient(circle at 20% 30%,#5fa83a 0 6%,transparent 7%),radial-gradient(circle at 70% 60%,#3d7f2a 0 8%,transparent 9%),radial-gradient(circle at 45% 80%,#7dbb46 0 7%,transparent 8%),radial-gradient(circle at 88% 22%,#4b9131 0 9%,transparent 10%),linear-gradient(135deg,#1f4d22,#2f6b2a 50%,#1b3f1d);background-size:cover;background-position:center;display:grid;place-content:center;text-align:center;padding:0 4cqw;cursor:pointer}
+.hero{position:relative;height:28cqw;flex:none;background:#1f4d22 center/cover no-repeat;display:grid;place-content:center;text-align:center;padding:0 4cqw;cursor:pointer}
+.hero.def{background:radial-gradient(circle at 20% 30%,#5fa83a 0 6%,transparent 7%),radial-gradient(circle at 70% 60%,#3d7f2a 0 8%,transparent 9%),radial-gradient(circle at 45% 80%,#7dbb46 0 7%,transparent 8%),radial-gradient(circle at 88% 22%,#4b9131 0 9%,transparent 10%),linear-gradient(135deg,#1f4d22,#2f6b2a 50%,#1b3f1d)}
+.hero .chg{position:absolute;right:1.6cqw;top:1.6cqw;z-index:2;font:700 1.6cqw "Nunito Sans",sans-serif;background:rgba(255,255,255,.92);color:#1e3a2a;border-radius:1cqw;padding:.5cqw 1.4cqw;pointer-events:none}
+.pdfstage .hero .chg{display:none}
 .hero::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,.25)}
 .hero>*{position:relative;z-index:1}
 .hero h2{font:800 5.6cqw/1.05 "Open Sans",sans-serif;color:#fff}
@@ -427,9 +430,9 @@ $("#vWords").addEventListener("input",e=>{const k=e.target.dataset.k;if(!k||!out
 /* ---------- Sheet preview ---------- */
 const FOOT=`<div class="ft"><span>CONTACT US:</span><span>www.envirotrees.uk</span><span>admin@envirotrees.uk</span><span>020 4520 6077</span><span>Century Buildings, St Marys Parsonage Manchester</span></div>`;
 function head(o,i){const cl=i.anon==="anon"?"(anonymised)":i.client;return `<div class="stripe"></div><div class="hd"><div class="lg">enviro<small>trees</small></div><div class="url">envirotrees.uk</div></div>
- <div class="hero" data-slot="hero" style="${photos.hero?`background-image:url(${photos.hero})`:""}" title="Click to add a banner photo"><h2>${esc(o.title)}</h2><p>${esc(o.subtitle)}</p></div>
+ <div class="hero${photos.hero?"":" def"}" data-slot="hero" style="${photos.hero?`background-image:url('${photos.hero}')`:""}" title="Click to change the banner photo"><span class="chg">${photos.hero?"Change banner":"Click to add banner photo"}</span><h2>${esc(o.title)}</h2><p>${esc(o.subtitle)}</p></div>
  <div class="cs"><b class="t">CASE STUDY</b><div><b>Client</b>: ${esc(cl)}</div><div><b>Location</b>: ${esc(i.region)}</div><div><b>Service Provided</b>: ${esc(o.service)}</div><hr></div>`;}
-const slot=(id,lab)=>`<div class="slot ${photos[id]?"has":""}" data-slot="${id}" style="${photos[id]?`background-image:url(${photos[id]})`:""}">${lab}</div>`;
+const slot=(id,lab)=>`<div class="slot ${photos[id]?"has":""}" data-slot="${id}" style="${photos[id]?`background-image:url('${photos[id]}')`:""}">${lab}</div>`;
 function pagesHTML(){const o=out||EXAMPLE_OUT,i=readIn();return `
   <div class="pg">${head(o,i)}
     <div class="ov"><h4 style="margin-left:-2.6cqw"><i></i>PROJECT OVERVIEW</h4>${lines(o.overview).map(p=>`<p>${esc(p)}</p>`).join("")}</div>
@@ -442,12 +445,23 @@ function pagesHTML(){const o=out||EXAMPLE_OUT,i=readIn();return `
     <div class="ph2">${slot("d","After")}${slot("e","After")}${slot("f","After")}${slot("g","After")}</div>
     <span class="pn" style="bottom:5.5cqw">2</span>${FOOT}</div>`;}
 function drawSheet(){
-  $("#vSheet").innerHTML=`<p class="sheetnote">A close copy of the template, to check the wording fits. Click a photo box to drop in a site photo; photos stay on this device and aren't saved. A red tag means that column is too long for the page.</p><div class="sheetwrap">${pagesHTML()}</div>`;
+  $("#vSheet").innerHTML=`<p class="sheetnote">A close copy of the template, to check the wording fits. Click the banner or any photo box to add your own photo (JPEG or PNG); photos stay on this device and aren't saved. A red tag means that column is too long for the page. ${photos.hero?`<button class="ghost" type="button" id="banReset">Back to the default banner</button>`:""}</p><p class="status err" id="sheetMsg" role="alert" style="margin:0 0 8px"></p><div class="sheetwrap">${pagesHTML()}</div>`;
   requestAnimationFrame(()=>document.querySelectorAll("#vSheet [data-fit]").forEach(c=>{if(c.scrollHeight>c.clientHeight+2)c.insertAdjacentHTML("beforeend",`<span class="over-flag">Too long for page 1: trim challenges or solutions</span>`);}));
 }
 let st;const sheetSoon=()=>{clearTimeout(st);st=setTimeout(()=>{if(!$("#vSheet").hidden)drawSheet();},300);};
-$("#vSheet").addEventListener("click",e=>{const s=e.target.closest("[data-slot]");if(!s)return;slotTarget=s.dataset.slot;$("#fileIn").value="";$("#fileIn").click();});
-$("#fileIn").addEventListener("change",()=>{const f=$("#fileIn").files[0];if(!f||!slotTarget)return;if(photos[slotTarget]&&photos[slotTarget]!==banner&&!dias.some(d=>d.url===photos[slotTarget]))URL.revokeObjectURL(photos[slotTarget]);photos[slotTarget]=URL.createObjectURL(f);drawSheet();});
+$("#vSheet").addEventListener("click",e=>{if(e.target.id==="banReset"){photos.hero=null;delete photos.hero;drawSheet();return;}const s=e.target.closest("[data-slot]");if(!s)return;slotTarget=s.dataset.slot;$("#fileIn").value="";$("#fileIn").click();});
+function sheetMsg(t){const n=$("#sheetMsg");if(n)n.textContent=t;}
+function useFile(f,target){
+  if(!f||!target)return;
+  const url=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{const old=photos[target];if(old&&old.startsWith("blob:")&&old!==banner&&!dias.some(d=>d.url===old))URL.revokeObjectURL(old);photos[target]=url;drawSheet();
+    sheetMsg("");if(target==="hero"){const t=$("#banUp");if(t)t.textContent="Banner updated";}};
+  im.onerror=()=>{URL.revokeObjectURL(url);const heic=/heic|heif/i.test(f.type+" "+f.name);
+    const m=heic?"That photo is in iPhone HEIC format, which this browser can't show. Save or export it as a JPEG and try again (on iPhone: Settings, Camera, Formats, Most Compatible).":`That file (${f.name}) couldn't be opened as a picture. Use a JPEG or PNG.`;
+    sheetMsg(m);imgStatus(m);status(m,1);};
+  im.src=url;
+}
+$("#fileIn").addEventListener("change",()=>{useFile($("#fileIn").files[0],slotTarget);});
 document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b)return;document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));const v=b.dataset.v;$("#vSheet").hidden=v!=="sheet";$("#vWords").hidden=v!=="words";$("#vImages").hidden=v!=="images";if(v==="sheet")drawSheet();});
 
 /* ---------- Generate ---------- */
@@ -522,6 +536,7 @@ $("#banBtn").addEventListener("click",async e=>{const p=$("#bPrompt").value.trim
     $("#banOut").innerHTML=`<div class="banimg"><img src="${banner}" alt="AI-generated banner illustration"><div class="tools"><button class="btn sm" type="button" id="banDl">Download PNG</button><button class="btn sm" type="button" id="banUse">Use as sheet banner</button><small>AI-generated illustration. Not a photo of this site.</small></div></div>`;
     $("#banStatus").textContent="";}
   catch(err){$("#banStatus").textContent=err.message;}finally{b.disabled=false;}});
+$("#banUp").addEventListener("click",()=>{slotTarget="hero";$("#fileIn").value="";$("#fileIn").click();});
 $("#banOut").addEventListener("click",e=>{if(e.target.id==="banDl"&&banner)dl(banner,fname(out&&out.title)+"-banner.png");if(e.target.id==="banUse"&&banner){photos.hero=banner;e.target.textContent="Added to sheet";}});
 
 
