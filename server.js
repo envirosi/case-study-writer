@@ -47,7 +47,7 @@ async function migrate() {
 const app = express();
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
-app.use(express.json({ limit: "300kb" }));
+app.use(express.json({ limit: "600kb" }));
 app.use((req, res, next) => {
   res.set({ "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY" });
   next();
@@ -138,7 +138,7 @@ app.post("/api/logout", wrap(async (req, res) => {
 
 app.get("/api/me", wrap(async (req, res) => {
   const u = await loadUser(req);
-  res.json({ user: pub(u), aiReady: !!process.env.ANTHROPIC_API_KEY });
+  res.json({ user: pub(u), aiReady: !!process.env.ANTHROPIC_API_KEY, imagesReady: !!process.env.OPENAI_API_KEY });
 }));
 
 app.post("/api/password", needUser, wrap(async (req, res) => {
@@ -152,9 +152,10 @@ app.post("/api/password", needUser, wrap(async (req, res) => {
 /* ---------------- admin ---------------- */
 app.get("/api/admin/users", needUser, needAdmin, wrap(async (req, res) => {
   const r = await q(`SELECT u.id, u.email, u.name, u.status, u.is_admin, u.created_at, u.last_seen,
-      (SELECT count(*) FROM csw_usage g WHERE g.user_id = u.id AND g.created_at > date_trunc('month', now()))::int AS month_drafts
+      (SELECT count(*) FROM csw_usage g WHERE g.user_id = u.id AND g.kind <> 'image' AND g.created_at > date_trunc('month', now()))::int AS month_drafts,
+      (SELECT count(*) FROM csw_usage g WHERE g.user_id = u.id AND g.kind = 'image' AND g.created_at > date_trunc('month', now()))::int AS month_images
     FROM csw_users u ORDER BY (u.status = 'pending') DESC, u.created_at DESC`);
-  const tot = await q(`SELECT count(*)::int AS n, coalesce(sum(input_tokens),0)::bigint AS i, coalesce(sum(output_tokens),0)::bigint AS o
+  const tot = await q(`SELECT count(*) FILTER (WHERE kind <> 'image')::int AS n, count(*) FILTER (WHERE kind = 'image')::int AS imgs, coalesce(sum(input_tokens),0)::bigint AS i, coalesce(sum(output_tokens),0)::bigint AS o
     FROM csw_usage WHERE created_at > date_trunc('month', now())`);
   res.json({ users: r.rows, month: tot.rows[0] });
 }));
@@ -294,11 +295,43 @@ const SECTION_KEYS = ["title", "subtitle", "service", "overview", "challenges", 
 const HOW = { rewrite: "Write a fresh alternative version.", shorter: "Make it about 25% shorter, keeping every fact and quantity.", plain: "Make it plainer for a non-specialist reader, same facts.", technical: "Make it more technical for an arb or insurance professional, same facts." };
 
 let anthropic = null;
-app.post("/api/generate", needUser, wrap(async (req, res) => {
-  if (!process.env.ANTHROPIC_API_KEY) return fail(res, 503, "Writing isn't switched on yet: an admin needs to add the Anthropic API key in Railway.");
-  const used = await q(`SELECT count(*)::int AS n FROM csw_usage WHERE user_id = $1 AND created_at > now() - interval '1 day'`, [req.user.id]);
-  if (used.rows[0].n >= DAILY_LIMIT) return fail(res, 429, `You've reached today's limit of ${DAILY_LIMIT} drafts. It resets in 24 hours.`);
+class UserError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+
+// One Claude call that returns a tool's input object. Throws UserError with a friendly message.
+async function callClaude(req, kind, system, userMsg, tool, maxTokens = 8000) {
+  if (!process.env.ANTHROPIC_API_KEY) throw new UserError(503, "Writing isn't switched on yet: an admin needs to add the Anthropic API key in Railway.");
+  const used = await q(`SELECT count(*)::int AS n FROM csw_usage WHERE user_id = $1 AND kind <> 'image' AND created_at > now() - interval '1 day'`, [req.user.id]);
+  if (used.rows[0].n >= DAILY_LIMIT) throw new UserError(429, `You've reached today's limit of ${DAILY_LIMIT} drafts. It resets in 24 hours.`);
   anthropic = anthropic || new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  let msg;
+  try {
+    msg = await anthropic.messages.create({
+      model: MODEL, max_tokens: maxTokens,
+      system: system + `\n\nRESPONSE FORMAT: Reply only by calling the ${tool.name} tool once. Do not write anything else.`,
+      tools: [tool], tool_choice: { type: "auto" },
+      messages: [{ role: "user", content: userMsg }],
+    });
+  } catch (e) {
+    console.error("Anthropic error", e.status, e.message);
+    throw new UserError(502, e.status === 401 ? "The Anthropic API key was rejected. An admin needs to check it in Railway."
+      : e.status === 429 ? "Claude is busy or the account's limit was reached. Try again in a minute."
+      : e.status === 400 && /credit/i.test(e.message || "") ? "The Anthropic account is out of credit. An admin needs to top it up."
+      : "Claude couldn't do that just now. Try again.");
+  }
+  q(`INSERT INTO csw_usage (user_id, kind, input_tokens, output_tokens) VALUES ($1,$2,$3,$4)`,
+    [req.user.id, kind, msg.usage && msg.usage.input_tokens, msg.usage && msg.usage.output_tokens]).catch(() => {});
+  let use = (msg.content || []).find(c => c.type === "tool_use" && c.name === tool.name);
+  if (!use) {
+    const text = (msg.content || []).filter(c => c.type === "text").map(c => c.text).join("\n");
+    const a = text.indexOf("{"), b = text.lastIndexOf("}");
+    if (a >= 0 && b > a) { try { use = { input: JSON.parse(text.slice(a, b + 1)) }; } catch (e) {} }
+    if (!use) { console.error("No tool call in reply", msg.stop_reason, text.slice(0, 300)); throw new UserError(502, msg.stop_reason === "max_tokens" ? "Claude's reply was cut short. Try again." : "Claude's reply came back empty. Try again."); }
+  }
+  return use.input || {};
+}
+const sendErr = (res, e) => { if (e instanceof UserError) return fail(res, e.code, e.message); throw e; };
+
+app.post("/api/generate", needUser, wrap(async (req, res) => {
   const { system, caseText } = await buildContext(req.body);
   const mode = req.body.mode === "section" ? "section" : "full";
   let tool, userMsg;
@@ -314,34 +347,8 @@ app.post("/api/generate", needUser, wrap(async (req, res) => {
     tool = { name: "section", description: `Return the rewritten ${k} section.`, input_schema: { type: "object", required: ["value"], properties: { value: list ? { type: "array", items: { type: "string" } } : { type: "string" } } } };
     userMsg = `${caseText}\n\nCURRENT DRAFT OF THE WHOLE CASE STUDY:\n${JSON.stringify(cur)}\n\nTASK: Rewrite only the "${k}" section. ${HOW[req.body.how] || HOW.rewrite} Follow the house style limits for that section. Return it with the section tool.`;
   }
-  let msg;
-  try {
-    msg = await anthropic.messages.create({
-      model: MODEL, max_tokens: 8000,
-      system: system + `\n\nRESPONSE FORMAT: Reply only by calling the ${tool.name} tool once. Do not write anything else.`,
-      tools: [tool], tool_choice: { type: "auto" },
-      messages: [{ role: "user", content: userMsg }],
-    });
-  } catch (e) {
-    console.error("Anthropic error", e.status, e.message);
-    const m = e.status === 401 ? "The Anthropic API key was rejected. An admin needs to check it in Railway."
-      : e.status === 429 ? "Claude is busy or the account's limit was reached. Try again in a minute."
-      : e.status === 400 && /credit/i.test(e.message || "") ? "The Anthropic account is out of credit. An admin needs to top it up."
-      : "Claude couldn't write the draft just now. Try again.";
-    return fail(res, 502, m);
-  }
-  let use = (msg.content || []).find(c => c.type === "tool_use" && c.name === tool.name);
-  if (!use) {
-    // Fallback: the model answered in text. Pull out the JSON object if there is one.
-    const text = (msg.content || []).filter(c => c.type === "text").map(c => c.text).join("\n");
-    const a = text.indexOf("{"), b = text.lastIndexOf("}");
-    if (a >= 0 && b > a) { try { use = { input: JSON.parse(text.slice(a, b + 1)) }; } catch (e) {} }
-    if (!use) console.error("No tool call in reply", msg.stop_reason, text.slice(0, 300));
-  }
-  q(`INSERT INTO csw_usage (user_id, kind, input_tokens, output_tokens) VALUES ($1,$2,$3,$4)`,
-    [req.user.id, mode, msg.usage && msg.usage.input_tokens, msg.usage && msg.usage.output_tokens]).catch(() => {});
-  if (!use) return fail(res, 502, "Claude's reply came back empty. Try again.");
-  const v = use.input || {};
+  let v;
+  try { v = await callClaude(req, mode, system, userMsg, tool, 8000); } catch (e) { return sendErr(res, e); }
   if (mode === "full") {
     return res.json({ result: {
       title: str(v.title, 200), subtitle: str(v.subtitle, 600), service: str(v.service, 200), overview: str(v.overview, 3000),
@@ -351,8 +358,96 @@ app.post("/api/generate", needUser, wrap(async (req, res) => {
       checks: (Array.isArray(v.checks) ? v.checks : []).map(x => str(x, 300)).slice(0, 12),
     } });
   }
-  const val = Array.isArray(v.value) ? v.value.map(x => str(x, 400)).join("\n") : str(v.value, 3000);
-  res.json({ value: val });
+  res.json({ value: Array.isArray(v.value) ? v.value.map(x => str(x, 400)).join("\n") : str(v.value, 3000) });
+}));
+
+/* ---------------- images ---------------- */
+const IMG_DAILY = parseInt(process.env.IMAGE_DAILY_LIMIT_PER_USER || "20", 10);
+const IMG_MODEL = process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.5-flare";
+const SLOTS = ["Banner", "Main site photo", "Before", "During", "After 1", "After 2", "After 3", "After 4"];
+function caseSummary(b) {
+  const i = cleanInputs(b.input), s = cleanSections(b.sections);
+  return `CASE STUDY
+Title: ${s.title}\nStrapline: ${s.subtitle}\nJob type: ${i.jobType}\nLocation: ${i.region}
+Overview: ${s.overview}\nChallenges:\n${s.challenges}\nSolutions:\n${s.solutions}\nResults: ${s.results}\nOutcome: ${s.outcome}
+Original spec of works:\n${i.spec}\nSite conditions: ${i.site}`;
+}
+
+app.post("/api/images/plan", needUser, wrap(async (req, res) => {
+  const tool = { name: "image_plan", description: "Photo plan for the case study template.", input_schema: { type: "object", required: ["shots", "bannerPrompts"], properties: {
+    shots: { type: "array", items: { type: "object", required: ["slot", "subject", "caption"], properties: {
+      slot: { type: "string", enum: SLOTS }, subject: { type: "string", description: "What the real site photo should show, specific to this job" },
+      why: { type: "string" }, caption: { type: "string", description: "Short caption, max 12 words, factual" } } } },
+    bannerPrompts: { type: "array", items: { type: "string" }, description: "2 prompts for an illustrative, photo-style banner image" } } } };
+  const system = `You help Enviro Trees UK pick images for a two-page case study template. Page 1 has a wide banner behind the title, one main site photo and two smaller photos (Before, During). Page 2 has four After photos.
+For every slot except Banner, describe which REAL site photo to choose from the job's photos: be concrete about the subject, angle and what it should prove (e.g. "Retained Oaks after the 1–1.5m reduction, wide shot showing the new crown outline"). Captions are factual and only use facts from the case study.
+For the Banner: it sits behind white title text, so it should be a calm, wide, atmospheric image with no text. Also write 2 bannerPrompts for an AI image generator: illustrative and generic (no real place names, no people's faces, no logos, no text, no vehicles with livery), landscape 3:2, natural light, British trees and landscape relevant to the job type, with space in the centre for title text. They will be labelled as illustrative, so they must not pretend to show this exact site.
+UK English.`;
+  try { const v = await callClaude(req, "image-plan", system, caseSummary(req.body), tool, 4000);
+    res.json({ shots: (v.shots || []).slice(0, 10).map(x => ({ slot: SLOTS.includes(x.slot) ? x.slot : "After 1", subject: str(x.subject, 400), why: str(x.why, 300), caption: str(x.caption, 160) })),
+      bannerPrompts: (v.bannerPrompts || []).slice(0, 3).map(x => str(x, 1200)) });
+  } catch (e) { return sendErr(res, e); }
+}));
+
+function cleanSvg(svg) {
+  let s = String(svg || "").trim();
+  const a = s.indexOf("<svg"), b = s.lastIndexOf("</svg>");
+  if (a < 0 || b < a) return null;
+  s = s.slice(a, b + 6);
+  s = s.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<script[^>]*\/>/gi, "")
+       .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, "")
+       .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+       .replace(/\s(xlink:)?href\s*=\s*("(?!#)[^"]*"|'(?!#)[^']*')/gi, "")
+       .replace(/@import[^;]*;?/gi, "").replace(/url\(\s*['"]?(?!#)[^)]*\)/gi, "none")
+       .replace(/<(iframe|embed|object|image|use)\b[^>]*>(?:[\s\S]*?<\/\1>)?/gi, m => /^<use\b/i.test(m) && /href\s*=\s*["']#/.test(m) ? m : "");
+  if (!/xmlns=/.test(s.slice(0, 300))) s = s.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
+  return s.length > 120000 ? null : s;
+}
+app.post("/api/images/diagrams", needUser, wrap(async (req, res) => {
+  const tool = { name: "diagrams", description: "Return 1–3 SVG diagrams.", input_schema: { type: "object", required: ["diagrams"], properties: {
+    diagrams: { type: "array", items: { type: "object", required: ["title", "caption", "svg"], properties: {
+      title: { type: "string" }, caption: { type: "string" }, svg: { type: "string", description: "Complete standalone SVG document" } } } } } } };
+  const system = `You draw clean explanatory diagrams of arboricultural works for Enviro Trees UK case studies. Draw 2 or 3 diagrams that best explain the works in this case study, chosen from what the spec actually says, for example: a before/after tree silhouette showing a crown reduction with the reduction distance marked; a simple plan view of a boundary showing trees removed, retained and the new planting line with its length; a cross-section of stump grinding depth; a root-zone treatment around a retained tree; a 3–5 step sequence of the works.
+SVG rules: one complete <svg> with xmlns="http://www.w3.org/2000/svg" and viewBox="0 0 1200 800", width="1200" height="800". White background rect first. Flat, modern, uncluttered style with soft shapes, no gradients needed, no photos, no <image>, no scripts, no external links or fonts. Font: font-family="Arial, Helvetica, sans-serif". Brand colours: lime #8cc63f, deep green #1e3a2a, mid green #5c8f1f, light green #e8f3d9, bark brown #6b4f3a, grey #6b6b6b, removal/warning red #c0392b (used sparingly, e.g. dashed outline of removed parts). Text at least 26px, labels short, never overlapping shapes or each other; include a small legend if colours carry meaning. Put a short title at the top-left in deep green 34px bold. Add "Illustrative diagram, not to scale" in grey 20px at bottom-right.
+Only show quantities and facts from the case study. Keep each SVG under about 12,000 characters.
+caption: one factual sentence under 20 words for use under the image. UK English.`;
+  try { const v = await callClaude(req, "diagram", system, caseSummary(req.body), tool, 16000);
+    const out = (v.diagrams || []).slice(0, 3).map(d => ({ title: str(d.title, 120), caption: str(d.caption, 240), svg: cleanSvg(d.svg) })).filter(d => d.svg);
+    if (!out.length) return fail(res, 502, "Claude's diagrams didn't come through properly. Try again.");
+    res.json({ diagrams: out });
+  } catch (e) { return sendErr(res, e); }
+}));
+
+async function openaiImage(model, prompt) {
+  const r = await fetch((process.env.OPENAI_BASE_URL || "https://api.openai.com/v1") + "/images/generations", {
+    method: "POST", headers: { "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model, prompt, size: "1536x1024", quality: process.env.OPENAI_IMAGE_QUALITY || "medium", n: 1 }),
+  });
+  const j = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, j };
+}
+app.post("/api/images/banner", needUser, wrap(async (req, res) => {
+  if (!process.env.OPENAI_API_KEY) return fail(res, 503, "Banner images aren't switched on yet: an admin needs to add an OpenAI API key in Railway.");
+  const used = await q(`SELECT count(*)::int AS n FROM csw_usage WHERE user_id = $1 AND kind = 'image' AND created_at > now() - interval '1 day'`, [req.user.id]);
+  if (used.rows[0].n >= IMG_DAILY) return fail(res, 429, `You've reached today's limit of ${IMG_DAILY} banner images.`);
+  const p = str(req.body.prompt, 1500);
+  if (p.length < 15) return fail(res, 400, "Describe the banner in a sentence or two first.");
+  const prompt = `${p}\n\nWide landscape photograph style, natural light, calm and uncluttered with space in the centre for overlaid white title text. No text, no lettering, no logos, no watermarks, no identifiable faces.`;
+  let r = await openaiImage(IMG_MODEL, prompt);
+  if (!r.ok && /model/i.test(JSON.stringify(r.j)) && IMG_MODEL !== "gpt-image-2") { console.error("Image model fallback", r.status, JSON.stringify(r.j).slice(0, 300)); r = await openaiImage("gpt-image-2", prompt); }
+  if (!r.ok) {
+    console.error("OpenAI error", r.status, JSON.stringify(r.j).slice(0, 400));
+    const t = JSON.stringify(r.j);
+    return fail(res, 502, r.status === 401 ? "The OpenAI API key was rejected. An admin needs to check it in Railway."
+      : /billing|quota|credit/i.test(t) ? "The OpenAI account is out of credit. An admin needs to top it up."
+      : /verif/i.test(t) ? "OpenAI needs the organisation to be verified before it allows image generation. An admin can do that in OpenAI's settings."
+      : /safety|moderation|rejected/i.test(t) ? "OpenAI declined that description. Try rewording it."
+      : "The image couldn't be made just now. Try again.");
+  }
+  const b64 = r.j.data && r.j.data[0] && r.j.data[0].b64_json;
+  if (!b64) return fail(res, 502, "The image came back empty. Try again.");
+  q(`INSERT INTO csw_usage (user_id, kind) VALUES ($1,'image')`, [req.user.id]).catch(() => {});
+  res.json({ image: "data:image/png;base64," + b64 });
 }));
 
 /* ---------------- static & errors ---------------- */

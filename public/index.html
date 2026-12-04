@@ -151,6 +151,7 @@ details.more summary{cursor:pointer;font-weight:700;font-size:14.5px;min-height:
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-v="words" type="button">Wording</button>
       <button role="tab" aria-selected="false" data-v="sheet" type="button">Sheet preview</button>
+      <button role="tab" aria-selected="false" data-v="images" type="button">Images</button>
     </div>
     <span class="sp"></span>
     <button class="btn sm" id="copyAll" type="button">Copy all</button>
@@ -160,9 +161,49 @@ details.more summary{cursor:pointer;font-weight:700;font-size:14.5px;min-height:
   <div id="checks" class="checks" hidden><h3>Check before it goes out</h3><ul id="checkList"></ul></div>
   <div id="vWords" class="out"></div>
   <div id="vSheet" hidden></div>
+  <div id="vImages" class="out" hidden>
+    <p class="status err" id="imgMsg" role="alert" style="margin:0"></p>
+    <div class="sec">
+      <header><h3>Photo shot list</h3><div class="tools"><button class="btn sm go" type="button" id="planBtn">Plan the photos</button><button class="btn sm" type="button" id="capCopy" hidden>Copy captions</button></div></header>
+      <p class="hint">Claude reads the case study and says which of your real site photos suits each slot on the template, with a caption.</p>
+      <div id="shots"></div>
+    </div>
+    <div class="sec">
+      <header><h3>Diagrams of the works</h3><div class="tools"><button class="btn sm go" type="button" id="diaBtn">Draw diagrams</button></div></header>
+      <p class="hint">Clean, on-brand diagrams of what was done, drawn only from the facts in the case study. Download as PNG or SVG, or drop one into the sheet preview. Takes about a minute.</p>
+      <div class="dgrid" id="dias"></div>
+    </div>
+    <div class="sec">
+      <header><h3>Banner image</h3><span class="wc over">AI-generated</span></header>
+      <p class="hint">A photo-style background for the title banner, made by OpenAI's image model. It is an illustration, not a photo of this site: use it for the banner only, never as a before or after photo.</p>
+      <div class="warnbar" id="imgWarn" hidden>Banner images are switched off until an OpenAI API key is added in Railway. Shot lists and diagrams still work.</div>
+      <div class="f"><label for="bPrompt">Describe the banner</label><textarea id="bPrompt" rows="3" placeholder="Plan the photos first for two suggestions, or write your own, e.g. aerial view of a mature English oak canopy in late summer"></textarea><div class="chips" id="bSugs"></div></div>
+      <button class="btn go" type="button" id="banBtn">Generate banner</button> <span class="status" id="banStatus"></span>
+      <div id="banOut"></div>
+    </div>
+  </div>
 </section>
 </div>
 
+<style>
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px}
+.dcard{border:1px solid var(--ln);border-radius:var(--r);overflow:hidden;background:var(--bg);display:flex;flex-direction:column}
+.dcard img{display:block;width:100%;aspect-ratio:3/2;object-fit:contain;background:#fff}
+.dcard .dc{padding:10px 12px;display:grid;gap:6px;font-size:14px}
+.dcard .dc b{font-size:15px}
+.dcard .dc .tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.dcard select{width:auto;font-size:14px;padding:5px 8px}
+.shot{display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 12px;padding:10px 0;border-top:1px solid var(--ln);font-size:14.5px}
+.shot:first-child{border-top:0}
+.shot .sl{font-weight:800;color:var(--lime2)}
+.shot .cap{grid-column:2;color:var(--mu);font-size:13.5px}
+.shot .cap b{color:var(--ink)}
+.banimg{margin-top:12px}
+.banimg img{width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:8px;display:block}
+.banimg .tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.banimg small{color:var(--mu)}
+@media(max-width:600px){.shot{grid-template-columns:1fr}.shot .cap{grid-column:1}}
+</style>
 <style>
 .sheetwrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
 .pg{container-type:inline-size;background:#fff;color:#222;aspect-ratio:210/297;box-shadow:0 6px 24px rgba(0,0,0,.15);position:relative;display:flex;flex-direction:column;overflow:hidden;font-family:Raleway,sans-serif;line-height:1.5}
@@ -268,7 +309,7 @@ dialog::backdrop{background:rgba(10,20,12,.5)}
   </div>
 </main>
 <dialog id="teamDlg" aria-labelledby="teamH"><div class="dh"><h2 id="teamH">Team</h2><button class="btn sm" type="button" data-close>Close</button></div>
-  <div class="db"><p class="hint" style="margin:0" id="usage"></p><div style="overflow-x:auto"><table class="utbl"><thead><tr><th>Name</th><th>Status</th><th>Drafts this month</th><th></th></tr></thead><tbody id="teamRows"></tbody></table></div></div></dialog>
+  <div class="db"><p class="hint" style="margin:0" id="usage"></p><div style="overflow-x:auto"><table class="utbl"><thead><tr><th>Name</th><th>Status</th><th>This month</th><th></th></tr></thead><tbody id="teamRows"></tbody></table></div></div></dialog>
 <dialog id="meDlg" aria-labelledby="meH"><div class="dh"><h2 id="meH">Your account</h2><button class="btn sm" type="button" data-close>Close</button></div>
   <form class="db" id="pwForm"><p style="margin:0" id="meInfo"></p>
     <div class="row2"><div class="f"><label for="pCur">Current password</label><input type="password" id="pCur" autocomplete="current-password" style="width:100%;font-size:16px;padding:9px 11px;border:1px solid var(--ln);border-radius:8px;background:var(--bg)"></div>
@@ -291,7 +332,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const words=s=>(String(s||"").trim().match(/\S+/g)||[]).length;
 const IDS=["client","anon","town","region","jobType","incident","spec","site","results","feedback","audience","level"];
-let me=null,aiReady=false,factors=new Set(),out=null,refs=[],lib=[],pickedRefs=new Set(),photos={},slotTarget=null,currentId=null;
+let me=null,aiReady=false,imagesReady=false,shots=[],dias=[],banner=null,factors=new Set(),out=null,refs=[],lib=[],pickedRefs=new Set(),photos={},slotTarget=null,currentId=null;
 
 async function api(path,opts={}){
   const r=await fetch(path,{method:opts.method||(opts.body?"POST":"GET"),headers:opts.body?{"Content-Type":"application/json"}:{},body:opts.body?JSON.stringify(opts.body):undefined,credentials:"same-origin"});
@@ -313,10 +354,10 @@ function showAuth(){me=null;setAuthMode(false);showOnly("authView");}
 function route(){
   if(!me)return showAuth();
   if(me.status!=="approved"){$("#pendName").textContent=me.name;showOnly("pendView");return;}
-  showOnly("app");$("#meBtn").textContent=me.name.split(" ")[0];$("#teamBtn").hidden=!me.isAdmin;$("#aiWarn").hidden=aiReady;
+  showOnly("app");$("#meBtn").textContent=me.name.split(" ")[0];$("#teamBtn").hidden=!me.isAdmin;$("#aiWarn").hidden=aiReady;$("#imgWarn").hidden=imagesReady;
   loadDraft();loadShared();if(me.isAdmin)loadTeam(false);
 }
-async function boot(){try{const j=await api("/api/me",{quiet:1});me=j.user;aiReady=j.aiReady;}catch(e){me=null;}route();}
+async function boot(){try{const j=await api("/api/me",{quiet:1});me=j.user;aiReady=j.aiReady;imagesReady=j.imagesReady;}catch(e){me=null;}route();}
 $("#pendRefresh").addEventListener("click",boot);
 async function logout(){try{await api("/api/logout",{body:{}});}catch(e){}document.querySelectorAll("dialog[open]").forEach(d=>d.close());showAuth();}
 $("#pendOut").addEventListener("click",logout);$("#logout").addEventListener("click",logout);
@@ -326,8 +367,8 @@ $("#pwForm").addEventListener("submit",async e=>{e.preventDefault();try{await ap
 /* ---------- Team (admin) ---------- */
 async function loadTeam(open){
   try{const j=await api("/api/admin/users");const p=j.users.filter(u=>u.status==="pending").length;$("#pendCount").textContent=p?`(${p} waiting)`:"";
-    const m=j.month;$("#usage").textContent=`This month: ${m.n} drafts, about ${(Number(m.i)/1000).toFixed(0)}k input and ${(Number(m.o)/1000).toFixed(0)}k output tokens.`;
-    $("#teamRows").innerHTML=j.users.map(u=>`<tr><td><b>${esc(u.name)}</b>${u.is_admin?" · admin":""}<br><small class="hint">${esc(u.email)}</small></td><td><span class="badge b-${esc(u.status)}">${esc(u.status)}</span></td><td>${u.month_drafts}</td><td>${u.id===me.id?"You":
+    const m=j.month;$("#usage").textContent=`This month: ${m.n} drafts and ${m.imgs} banner images, about ${(Number(m.i)/1000).toFixed(0)}k input and ${(Number(m.o)/1000).toFixed(0)}k output tokens.`;
+    $("#teamRows").innerHTML=j.users.map(u=>`<tr><td><b>${esc(u.name)}</b>${u.is_admin?" · admin":""}<br><small class="hint">${esc(u.email)}</small></td><td><span class="badge b-${esc(u.status)}">${esc(u.status)}</span></td><td>${u.month_drafts} drafts${u.month_images?`, ${u.month_images} images`:""}</td><td>${u.id===me.id?"You":
       (u.status!=="approved"?`<button class="btn sm go" type="button" data-u="${u.id}" data-s="approved">Approve</button> `:"")+
       (u.status==="pending"?`<button class="btn sm" type="button" data-u="${u.id}" data-s="rejected">Decline</button>`:u.status==="approved"?`<button class="btn sm" type="button" data-u="${u.id}" data-s="rejected">Remove access</button> <button class="btn sm" type="button" data-u="${u.id}" data-a="${!u.is_admin}">${u.is_admin?"Remove admin":"Make admin"}</button>`:`<button class="btn sm" type="button" data-u="${u.id}" data-del="1">Delete</button>`)}</td></tr>`).join("");
     if(open)$("#teamDlg").showModal();
@@ -397,8 +438,8 @@ function drawSheet(){
 }
 let st;const sheetSoon=()=>{clearTimeout(st);st=setTimeout(()=>{if(!$("#vSheet").hidden)drawSheet();},300);};
 $("#vSheet").addEventListener("click",e=>{const s=e.target.closest("[data-slot]");if(!s)return;slotTarget=s.dataset.slot;$("#fileIn").value="";$("#fileIn").click();});
-$("#fileIn").addEventListener("change",()=>{const f=$("#fileIn").files[0];if(!f||!slotTarget)return;if(photos[slotTarget])URL.revokeObjectURL(photos[slotTarget]);photos[slotTarget]=URL.createObjectURL(f);drawSheet();});
-document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b)return;document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));const s=b.dataset.v==="sheet";$("#vSheet").hidden=!s;$("#vWords").hidden=s;if(s)drawSheet();});
+$("#fileIn").addEventListener("change",()=>{const f=$("#fileIn").files[0];if(!f||!slotTarget)return;if(photos[slotTarget]&&photos[slotTarget]!==banner&&!dias.some(d=>d.url===photos[slotTarget]))URL.revokeObjectURL(photos[slotTarget]);photos[slotTarget]=URL.createObjectURL(f);drawSheet();});
+document.querySelector(".tabs").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b)return;document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));const v=b.dataset.v;$("#vSheet").hidden=v!=="sheet";$("#vWords").hidden=v!=="words";$("#vImages").hidden=v!=="images";if(v==="sheet")drawSheet();});
 
 /* ---------- Generate ---------- */
 const status=(t,err)=>{$("#status").textContent=t;$("#status").className="status"+(err?" err":"");};
@@ -425,6 +466,54 @@ $("#copyAll").addEventListener("click",e=>{if(out)copy(plain(),e.currentTarget);
 $("#dlBtn").hidden=false;
 $("#dlBtn").addEventListener("click",()=>{if(!out)return;const name=(out.title||"case-study").replace(/[^A-Za-z0-9 -]/g,"").trim().replace(/\s+/g,"-");
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([plain()],{type:"text/plain"}));a.download=name+".txt";document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500);});
+
+
+/* ---------- Images ---------- */
+const SLOT_MAP={"Banner":"hero","Main site photo":"a","Before":"b","During":"c","After 1":"d","After 2":"e","After 3":"f","After 4":"g"};
+const SLOT_NAMES=Object.keys(SLOT_MAP);
+const imgBody=()=>({input:readIn(),sections:out});
+function needDraft(st){if(!out){st("Write or open a case study first.",1);return true;}return false;}
+const imgStatus=t=>{$("#imgMsg").textContent=t;};
+function setSlot(slotName,url){const k=SLOT_MAP[slotName];if(k)photos[k]=url;}
+function dl(href,name){const a=document.createElement("a");a.href=href;a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),300);}
+const fname=t=>(String(t||"image").replace(/[^A-Za-z0-9 -]/g,"").trim().replace(/\s+/g,"-")||"image");
+
+function drawShots(){
+  $("#capCopy").hidden=!shots.length;
+  $("#shots").innerHTML=shots.length?shots.map(x=>`<div class="shot"><span class="sl">${esc(x.slot)}</span><span>${esc(x.subject)}${x.why?` <span class="hint">${esc(x.why)}</span>`:""}</span><span class="cap"><b>Caption:</b> ${esc(x.caption)}</span></div>`).join(""):"";
+}
+$("#planBtn").addEventListener("click",async e=>{if(needDraft(imgStatus))return;const b=e.currentTarget;b.disabled=true;b.textContent="Planning…";imgStatus("");
+  try{const j=await api("/api/images/plan",{body:imgBody()});shots=j.shots;drawShots();
+    $("#bSugs").innerHTML=j.bannerPrompts.map((p,i)=>`<button type="button" class="chip" data-p="${i}">Suggestion ${i+1}</button>`).join("");$("#bSugs").dataset.p=JSON.stringify(j.bannerPrompts);
+    if(!$("#bPrompt").value&&j.bannerPrompts[0])$("#bPrompt").value=j.bannerPrompts[0];}
+  catch(err){imgStatus(err.message);}finally{b.disabled=false;b.textContent="Plan the photos";}});
+$("#bSugs").addEventListener("click",e=>{const c=e.target.closest("[data-p]");if(!c)return;try{$("#bPrompt").value=JSON.parse($("#bSugs").dataset.p)[+c.dataset.p];}catch(x){}});
+$("#capCopy").addEventListener("click",e=>copy(shots.map(x=>`${x.slot}: ${x.caption}`).join("\n"),e.currentTarget));
+
+function drawDias(){
+  $("#dias").innerHTML=dias.map((d,i)=>`<div class="dcard"><img src="${d.url}" alt="${esc(d.title)}"><div class="dc"><b>${esc(d.title)}</b><span>${esc(d.caption)}</span>
+    <div class="tools"><button class="btn sm" type="button" data-png="${i}">PNG</button><button class="btn sm" type="button" data-svg="${i}">SVG</button>
+    <select data-slotsel="${i}" aria-label="Sheet slot for this diagram">${SLOT_NAMES.filter(n=>n!=="Banner").map(n=>`<option>${n}</option>`).join("")}</select><button class="btn sm" type="button" data-use="${i}">Use in sheet</button></div></div></div>`).join("");
+}
+$("#diaBtn").addEventListener("click",async e=>{if(needDraft(imgStatus))return;const b=e.currentTarget;b.disabled=true;b.textContent="Drawing… about a minute";imgStatus("");
+  try{const j=await api("/api/images/diagrams",{body:imgBody()});dias.forEach(d=>URL.revokeObjectURL(d.url));
+    dias=j.diagrams.map(d=>({...d,url:URL.createObjectURL(new Blob([d.svg],{type:"image/svg+xml"}))}));drawDias();}
+  catch(err){imgStatus(err.message);}finally{b.disabled=false;b.textContent="Draw diagrams";}});
+function svgToPng(d){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>{const c=document.createElement("canvas");c.width=2400;c.height=1600;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);c.toBlob(b=>b?ok(b):no(),"image/png");};im.onerror=no;im.src=d.url;});}
+$("#dias").addEventListener("click",async e=>{
+  const p=e.target.closest("[data-png]"),v=e.target.closest("[data-svg]"),u=e.target.closest("[data-use]");
+  if(p){const d=dias[+p.dataset.png];try{const b=await svgToPng(d);const url=URL.createObjectURL(b);dl(url,fname(d.title)+".png");setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(x){imgStatus("Couldn't make the PNG. Try the SVG.");}}
+  if(v){const d=dias[+v.dataset.svg];dl(d.url,fname(d.title)+".svg");}
+  if(u){const i=+u.dataset.use,d=dias[i],slotName=document.querySelector(`[data-slotsel="${i}"]`).value;setSlot(slotName,d.url);u.textContent="Added";setTimeout(()=>u.textContent="Use in sheet",1400);}
+});
+
+$("#banBtn").addEventListener("click",async e=>{const p=$("#bPrompt").value.trim();if(!p){$("#banStatus").textContent="Describe the banner first, or plan the photos for suggestions.";return;}
+  const b=e.currentTarget;b.disabled=true;$("#banStatus").textContent="Making the image… up to a minute.";
+  try{const j=await api("/api/images/banner",{body:{prompt:p}});const blob=await (await fetch(j.image)).blob();if(banner)URL.revokeObjectURL(banner);banner=URL.createObjectURL(blob);
+    $("#banOut").innerHTML=`<div class="banimg"><img src="${banner}" alt="AI-generated banner illustration"><div class="tools"><button class="btn sm" type="button" id="banDl">Download PNG</button><button class="btn sm" type="button" id="banUse">Use as sheet banner</button><small>AI-generated illustration. Not a photo of this site.</small></div></div>`;
+    $("#banStatus").textContent="";}
+  catch(err){$("#banStatus").textContent=err.message;}finally{b.disabled=false;}});
+$("#banOut").addEventListener("click",e=>{if(e.target.id==="banDl"&&banner)dl(banner,fname(out&&out.title)+"-banner.png");if(e.target.id==="banUse"&&banner){photos.hero=banner;e.target.textContent="Added to sheet";}});
 
 /* ---------- Library & references ---------- */
 const mine=x=>me&&(x.user_id===me.id||me.isAdmin);
@@ -467,7 +556,7 @@ $("#libBtn").addEventListener("click",()=>{loadShared();drawLib();$("#libDlg").s
 $("#refBtn").addEventListener("click",()=>{drawRefs();$("#refDlg").showModal();});
 document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>b.closest("dialog").close()));
 $("#newBtn").addEventListener("click",e=>{const b=e.currentTarget;if(!b.dataset.sure&&(out||readIn().spec)){b.dataset.sure=1;b.textContent="Clear everything?";setTimeout(()=>{delete b.dataset.sure;b.textContent="New case study";},3000);return;}
-  delete b.dataset.sure;b.textContent="New case study";writeIn({audience:$("#audience").value,level:$("#level").value});out=null;currentId=null;pickedRefs.clear();Object.values(photos).forEach(u=>URL.revokeObjectURL(u));photos={};$("#sampleTag").hidden=true;drawOut();drawRefs();persist();status("");});
+  delete b.dataset.sure;b.textContent="New case study";writeIn({audience:$("#audience").value,level:$("#level").value});out=null;currentId=null;pickedRefs.clear();Object.values(photos).forEach(u=>URL.revokeObjectURL(u));photos={};shots=[];drawShots();dias.forEach(d=>URL.revokeObjectURL(d.url));dias=[];drawDias();$("#banOut").innerHTML="";$("#bPrompt").value="";$("#bSugs").innerHTML="";$("#sampleTag").hidden=true;drawOut();drawRefs();persist();status("");});
 let it;$("#form").addEventListener("input",()=>{clearTimeout(it);it=setTimeout(()=>{scanTerms();persist();sheetSoon();},350);});
 $("#useHub").addEventListener("change",scanTerms);
 
