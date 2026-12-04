@@ -156,6 +156,7 @@ details.more summary{cursor:pointer;font-weight:700;font-size:14.5px;min-height:
     <span class="sp"></span>
     <button class="btn sm" id="copyAll" type="button">Copy all</button>
     <button class="btn sm" id="dlBtn" type="button" hidden>Download .txt</button>
+    <button class="btn sm" id="pdfBtn" type="button">Download PDF</button>
     <button class="btn sm go" id="saveBtn" type="button">Save to library</button>
   </div>
   <div id="checks" class="checks" hidden><h3>Check before it goes out</h3><ul id="checkList"></ul></div>
@@ -203,6 +204,14 @@ details.more summary{cursor:pointer;font-weight:700;font-size:14.5px;min-height:
 .banimg .tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
 .banimg small{color:var(--mu)}
 @media(max-width:600px){.shot{grid-template-columns:1fr}.shot .cap{grid-column:1}}
+</style>
+<style>
+.pdfstage{position:fixed;left:-10000px;top:0;width:900px;display:grid;gap:20px}
+.pdfstage .slot:not(.has){color:transparent;background:#f3f7ee}
+.pdfstage .pg{box-shadow:none}
+.pdfstage .pg ul{list-style:none;padding-left:3.6cqw}
+.pdfstage .pg li{position:relative}
+.pdfstage .pg li::before{content:"";position:absolute;left:-2.2cqw;top:.62em;width:.8cqw;height:.8cqw;border-radius:50%;background:#222}
 </style>
 <style>
 .sheetwrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
@@ -421,9 +430,7 @@ function head(o,i){const cl=i.anon==="anon"?"(anonymised)":i.client;return `<div
  <div class="hero" data-slot="hero" style="${photos.hero?`background-image:url(${photos.hero})`:""}" title="Click to add a banner photo"><h2>${esc(o.title)}</h2><p>${esc(o.subtitle)}</p></div>
  <div class="cs"><b class="t">CASE STUDY</b><div><b>Client</b>: ${esc(cl)}</div><div><b>Location</b>: ${esc(i.region)}</div><div><b>Service Provided</b>: ${esc(o.service)}</div><hr></div>`;}
 const slot=(id,lab)=>`<div class="slot ${photos[id]?"has":""}" data-slot="${id}" style="${photos[id]?`background-image:url(${photos[id]})`:""}">${lab}</div>`;
-function drawSheet(){
-  const o=out||EXAMPLE_OUT,i=readIn();
-  $("#vSheet").innerHTML=`<p class="sheetnote">A close copy of the template, to check the wording fits. Click a photo box to drop in a site photo; photos stay on this device and aren't saved. A red tag means that column is too long for the page.</p><div class="sheetwrap">
+function pagesHTML(){const o=out||EXAMPLE_OUT,i=readIn();return `
   <div class="pg">${head(o,i)}
     <div class="ov"><h4 style="margin-left:-2.6cqw"><i></i>PROJECT OVERVIEW</h4>${lines(o.overview).map(p=>`<p>${esc(p)}</p>`).join("")}</div>
     <div class="body1"><div class="col" data-fit><h4><i></i>CHALLENGES</h4><ul>${lines(o.challenges).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
@@ -433,8 +440,10 @@ function drawSheet(){
   <div class="pg">${head(o,i)}
     <div class="body2"><div><h4><i></i>RESULTS</h4><p>${esc(o.results)}</p></div><div><h4><i></i>OUTCOME</h4><p>${esc(o.outcome)}</p></div></div>
     <div class="ph2">${slot("d","After")}${slot("e","After")}${slot("f","After")}${slot("g","After")}</div>
-    <span class="pn" style="bottom:5.5cqw">2</span>${FOOT}</div></div>`;
-  requestAnimationFrame(()=>document.querySelectorAll("[data-fit]").forEach(c=>{if(c.scrollHeight>c.clientHeight+2)c.insertAdjacentHTML("beforeend",`<span class="over-flag">Too long for page 1: trim challenges or solutions</span>`);}));
+    <span class="pn" style="bottom:5.5cqw">2</span>${FOOT}</div>`;}
+function drawSheet(){
+  $("#vSheet").innerHTML=`<p class="sheetnote">A close copy of the template, to check the wording fits. Click a photo box to drop in a site photo; photos stay on this device and aren't saved. A red tag means that column is too long for the page.</p><div class="sheetwrap">${pagesHTML()}</div>`;
+  requestAnimationFrame(()=>document.querySelectorAll("#vSheet [data-fit]").forEach(c=>{if(c.scrollHeight>c.clientHeight+2)c.insertAdjacentHTML("beforeend",`<span class="over-flag">Too long for page 1: trim challenges or solutions</span>`);}));
 }
 let st;const sheetSoon=()=>{clearTimeout(st);st=setTimeout(()=>{if(!$("#vSheet").hidden)drawSheet();},300);};
 $("#vSheet").addEventListener("click",e=>{const s=e.target.closest("[data-slot]");if(!s)return;slotTarget=s.dataset.slot;$("#fileIn").value="";$("#fileIn").click();});
@@ -514,6 +523,36 @@ $("#banBtn").addEventListener("click",async e=>{const p=$("#bPrompt").value.trim
     $("#banStatus").textContent="";}
   catch(err){$("#banStatus").textContent=err.message;}finally{b.disabled=false;}});
 $("#banOut").addEventListener("click",e=>{if(e.target.id==="banDl"&&banner)dl(banner,fname(out&&out.title)+"-banner.png");if(e.target.id==="banUse"&&banner){photos.hero=banner;e.target.textContent="Added to sheet";}});
+
+
+/* ---------- PDF ---------- */
+function loadScript(src){return new Promise((ok,no)=>{if(document.querySelector(`script[src="${src}"]`))return ok();const sc=document.createElement("script");sc.src=src;sc.onload=ok;sc.onerror=no;document.head.appendChild(sc);});}
+$("#pdfBtn").addEventListener("click",async e=>{
+  if(!out){status("Write or open a case study first.",1);return;}
+  const b=e.currentTarget;b.disabled=true;b.textContent="Making PDF…";
+  const stage=document.createElement("div");stage.className="pdfstage";stage.setAttribute("aria-hidden","true");
+  try{
+    await Promise.all([loadScript("/vendor/html2canvas.min.js"),loadScript("/vendor/jspdf.umd.min.js")]);
+    stage.innerHTML=pagesHTML();document.body.appendChild(stage);
+    if(document.fonts&&document.fonts.ready)await document.fonts.ready;
+    await new Promise(r=>setTimeout(r,150));
+    const over=[...stage.querySelectorAll("[data-fit]")].some(c=>c.scrollHeight>c.clientHeight+2);
+    const pdf=new window.jspdf.jsPDF({orientation:"portrait",unit:"mm",format:"a4",compress:true});
+    const pages=[...stage.querySelectorAll(".pg")];
+    for(let n=0;n<pages.length;n++){
+      const c=await html2canvas(pages[n],{scale:2.6,backgroundColor:"#ffffff",useCORS:true,logging:false});
+      if(n)pdf.addPage();
+      pdf.addImage(c.toDataURL("image/jpeg",0.92),"JPEG",0,0,210,297);
+    }
+    pdf.setProperties({title:out.title||"Case study",author:"Enviro Trees UK",subject:"Case study"});
+    const blob=pdf.output("blob"),url=URL.createObjectURL(blob);
+    dl(url,fname(out.title||"case-study")+".pdf");setTimeout(()=>URL.revokeObjectURL(url),4000);
+    const empty=stage.querySelectorAll(".slot:not(.has)").length+(photos.hero?0:1);
+    status(over?"PDF saved, but page 1 text is too long and was cut off. Trim the challenges or solutions and download again."
+      :empty?`PDF saved. ${empty} photo space${empty>1?"s are":" is"} still empty: add photos in Sheet preview and download again for the finished version.`:"PDF saved.",over);
+  }catch(err){console.error(err);status("Couldn't make the PDF. Try again.",1);}
+  finally{stage.remove();b.disabled=false;b.textContent="Download PDF";}
+});
 
 /* ---------- Library & references ---------- */
 const mine=x=>me&&(x.user_id===me.id||me.isAdmin);
