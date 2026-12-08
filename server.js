@@ -40,6 +40,11 @@ async function migrate() {
   await q(`CREATE TABLE IF NOT EXISTS csw_usage (
     id SERIAL PRIMARY KEY, user_id INT REFERENCES csw_users(id) ON DELETE SET NULL, kind TEXT NOT NULL,
     input_tokens INT, output_tokens INT, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+  await q(`ALTER TABLE csw_library ADD COLUMN IF NOT EXISTS shared BOOLEAN NOT NULL DEFAULT false`);
+  await q(`ALTER TABLE csw_library ADD COLUMN IF NOT EXISTS extras JSONB`);
+  await q(`CREATE TABLE IF NOT EXISTS csw_images (
+    library_id INT NOT NULL REFERENCES csw_library(id) ON DELETE CASCADE, slot TEXT NOT NULL, mime TEXT NOT NULL,
+    data BYTEA NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (library_id, slot))`);
   await q(`DELETE FROM csw_sessions WHERE expires_at < now()`);
 }
 
@@ -67,7 +72,7 @@ const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch
 
 // Only same-origin JSON requests change anything (blocks cross-site form posts).
 app.use("/api", (req, res, next) => {
-  if (["POST","PUT","PATCH"].includes(req.method) && !req.is("application/json")) return fail(res, 415, "JSON only.");
+  if (["POST","PUT","PATCH"].includes(req.method) && !req.is("application/json") && !/^\/library\/\d+\/images\//.test(req.path)) return fail(res, 415, "JSON only.");
   next();
 });
 
@@ -172,9 +177,20 @@ app.post("/api/admin/users/:id", needUser, needAdmin, wrap(async (req, res) => {
 }));
 
 /* ---------------- library & reference notes ---------------- */
+const SLOT_KEYS = ["hero", "a", "b", "c", "d", "e", "f", "g"];
+const IMG_TYPES = ["image/jpeg", "image/png", "image/webp", "image/svg+xml"];
+async function libAccess(id, user) {
+  const r = await q(`SELECT id, user_id, shared FROM csw_library WHERE id = $1`, [id]);
+  const row = r.rows[0];
+  if (!row) return { read: false, write: false };
+  const own = row.user_id === user.id;
+  return { read: own || row.shared || user.is_admin, write: own || user.is_admin };
+}
 app.get("/api/library", needUser, wrap(async (req, res) => {
-  const r = await q(`SELECT l.id, l.title, l.client, l.region, l.job_type, l.sections, l.inputs, l.created_at, l.user_id, u.name AS author
-    FROM csw_library l LEFT JOIN csw_users u ON u.id = l.user_id ORDER BY l.created_at DESC LIMIT 500`);
+  const r = await q(`SELECT l.id, l.title, l.client, l.region, l.job_type, l.sections, l.inputs, l.extras, l.shared, l.created_at, l.updated_at, l.user_id, u.name AS author,
+      coalesce((SELECT array_agg(slot) FROM csw_images i WHERE i.library_id = l.id), '{}') AS slots
+    FROM csw_library l LEFT JOIN csw_users u ON u.id = l.user_id
+    WHERE l.user_id = $1 OR l.shared OR $2 ORDER BY l.updated_at DESC LIMIT 500`, [req.user.id, req.user.is_admin]);
   res.json({ items: r.rows });
 }));
 function cleanSections(s) {
@@ -188,26 +204,61 @@ function cleanInputs(i) {
   o.factors = Array.isArray(i && i.factors) ? i.factors.slice(0, 20).map(f => str(f, 80)) : [];
   return o;
 }
+function cleanExtras(x) {
+  const shots = Array.isArray(x && x.shots) ? x.shots.slice(0, 10).map(s => ({ slot: str(s.slot, 40), subject: str(s.subject, 400), why: str(s.why, 300), caption: str(s.caption, 160) })) : [];
+  return { shots, bannerPrompt: str(x && x.bannerPrompt, 1500) };
+}
 app.post("/api/library", needUser, wrap(async (req, res) => {
-  const s = cleanSections(req.body.sections), i = cleanInputs(req.body.inputs);
+  const s = cleanSections(req.body.sections), i = cleanInputs(req.body.inputs), x = cleanExtras(req.body.extras), shared = req.body.shared === true;
   if (!s.title) return fail(res, 400, "The case study needs a title.");
   const id = parseInt(req.body.id, 10);
   if (id) {
-    const own = await q(`SELECT user_id FROM csw_library WHERE id = $1`, [id]);
-    if (!own.rowCount) return fail(res, 404, "Not found.");
-    if (own.rows[0].user_id !== req.user.id && !req.user.is_admin) return fail(res, 403, "Only the author or an admin can update this one. Save it as a new entry instead.");
-    await q(`UPDATE csw_library SET title=$1, client=$2, region=$3, job_type=$4, sections=$5, inputs=$6, updated_at=now() WHERE id=$7`,
-      [s.title, i.anon === "anon" ? "" : i.client, i.region, i.jobType, s, i, id]);
+    const acc = await libAccess(id, req.user);
+    if (!acc.read) return fail(res, 404, "Not found.");
+    if (!acc.write) return fail(res, 403, "Only the author or an admin can update this one. Save it as a new entry instead.");
+    await q(`UPDATE csw_library SET title=$1, client=$2, region=$3, job_type=$4, sections=$5, inputs=$6, extras=$7, shared=$8, updated_at=now() WHERE id=$9`,
+      [s.title, i.anon === "anon" ? "" : i.client, i.region, i.jobType, s, i, x, shared, id]);
     return res.json({ id });
   }
-  const r = await q(`INSERT INTO csw_library (user_id, title, client, region, job_type, sections, inputs) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-    [req.user.id, s.title, i.anon === "anon" ? "" : i.client, i.region, i.jobType, s, i]);
+  const r = await q(`INSERT INTO csw_library (user_id, title, client, region, job_type, sections, inputs, extras, shared) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+    [req.user.id, s.title, i.anon === "anon" ? "" : i.client, i.region, i.jobType, s, i, x, shared]);
   res.json({ id: r.rows[0].id });
 }));
 app.delete("/api/library/:id", needUser, wrap(async (req, res) => {
   const r = await q(`DELETE FROM csw_library WHERE id = $1 AND (user_id = $2 OR $3) RETURNING id`, [parseInt(req.params.id, 10), req.user.id, req.user.is_admin]);
   if (!r.rowCount) return fail(res, 403, "Only the author or an admin can remove this.");
   res.json({ ok: true });
+}));
+
+/* ---- images saved with a case study ---- */
+app.put("/api/library/:id/images/:slot", needUser, express.raw({ type: () => true, limit: "8mb" }), wrap(async (req, res) => {
+  const id = parseInt(req.params.id, 10), slot = req.params.slot, mime = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+  if (!SLOT_KEYS.includes(slot)) return fail(res, 400, "Unknown photo space.");
+  if (!IMG_TYPES.includes(mime)) return fail(res, 400, "Photos must be JPEG, PNG, WebP or SVG.");
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return fail(res, 400, "The photo was empty.");
+  const acc = await libAccess(id, req.user);
+  if (!acc.write) return fail(res, 403, "Only the author or an admin can change this case study's photos.");
+  let data = req.body;
+  if (mime === "image/svg+xml") { const clean = cleanSvg(data.toString("utf8")); if (!clean) return fail(res, 400, "That SVG couldn't be used."); data = Buffer.from(clean, "utf8"); }
+  await q(`INSERT INTO csw_images (library_id, slot, mime, data) VALUES ($1,$2,$3,$4)
+    ON CONFLICT (library_id, slot) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, updated_at = now()`, [id, slot, mime, data]);
+  res.json({ ok: true });
+}));
+app.delete("/api/library/:id/images/:slot", needUser, wrap(async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const acc = await libAccess(id, req.user);
+  if (!acc.write) return fail(res, 403, "Only the author or an admin can change this case study's photos.");
+  await q(`DELETE FROM csw_images WHERE library_id = $1 AND slot = $2`, [id, req.params.slot]);
+  res.json({ ok: true });
+}));
+app.get("/api/library/:id/images/:slot", needUser, wrap(async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const acc = await libAccess(id, req.user);
+  if (!acc.read) return fail(res, 404, "Not found.");
+  const r = await q(`SELECT mime, data FROM csw_images WHERE library_id = $1 AND slot = $2`, [id, req.params.slot]);
+  if (!r.rowCount) return fail(res, 404, "Not found.");
+  res.set({ "Content-Type": r.rows[0].mime, "Cache-Control": "private, no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" });
+  res.send(r.rows[0].data);
 }));
 
 app.get("/api/refs", needUser, wrap(async (req, res) => {
@@ -251,7 +302,7 @@ async function buildContext(b) {
   const opts = { useHub: b.useHub !== false, useLib: b.useLib !== false, useKnow: b.useKnow !== false };
   let examples = [EXAMPLE_OUT];
   if (opts.useLib) {
-    const r = await q(`SELECT sections FROM csw_library ORDER BY (job_type = $1) DESC, created_at DESC LIMIT 2`, [i.jobType]);
+    const r = await q(`SELECT sections FROM csw_library WHERE user_id = $2 OR shared ORDER BY (job_type = $1) DESC, updated_at DESC LIMIT 2`, [i.jobType, b.__uid]);
     if (r.rowCount) examples = r.rows.map(x => x.sections).concat(r.rowCount < 2 ? [EXAMPLE_OUT] : []);
   }
   const refIds = Array.isArray(b.refIds) ? b.refIds.map(n => parseInt(n, 10)).filter(Boolean).slice(0, 8) : [];
@@ -332,7 +383,7 @@ async function callClaude(req, kind, system, userMsg, tool, maxTokens = 8000) {
 const sendErr = (res, e) => { if (e instanceof UserError) return fail(res, e.code, e.message); throw e; };
 
 app.post("/api/generate", needUser, wrap(async (req, res) => {
-  const { system, caseText } = await buildContext(req.body);
+  const { system, caseText } = await buildContext({ ...req.body, __uid: req.user.id });
   const mode = req.body.mode === "section" ? "section" : "full";
   let tool, userMsg;
   if (mode === "full") {

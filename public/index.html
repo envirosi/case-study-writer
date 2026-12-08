@@ -157,6 +157,7 @@ details.more summary{cursor:pointer;font-weight:700;font-size:14.5px;min-height:
     <button class="btn sm" id="copyAll" type="button">Copy all</button>
     <button class="btn sm" id="dlBtn" type="button" hidden>Download .txt</button>
     <button class="btn sm" id="pdfBtn" type="button">Download PDF</button>
+    <label class="chk" style="margin:0" title="Off: only you (and admins) can see this case study"><input type="checkbox" id="shareChk"> Share with team</label>
     <button class="btn sm go" id="saveBtn" type="button">Save to library</button>
   </div>
   <div id="checks" class="checks" hidden><h3>Check before it goes out</h3><ul id="checkList"></ul></div>
@@ -269,7 +270,7 @@ dialog::backdrop{background:rgba(10,20,12,.5)}
 @media(max-width:600px){.row2{grid-template-columns:1fr}.top h1{border:0;padding:0;font-size:17px}.top .acts{margin-left:0;width:100%}.item{grid-template-columns:1fr}.item .ia{grid-row:auto;grid-column:1;justify-content:flex-start}}
 </style>
 <dialog id="libDlg" aria-labelledby="libH"><div class="dh"><h2 id="libH">Case study library</h2><button class="btn sm" type="button" data-close>Close</button></div>
-  <div class="db"><p class="hint" style="margin:0">Saved case studies are shared with everyone on the team. The writer reads the closest two as house-style examples, so the more you save, the more consistent the wording gets.</p><div id="libList"></div></div></dialog>
+  <div class="db"><p class="hint" style="margin:0">Your saved case studies are private to you unless you tick <b>Share with team</b> when saving. Photos, diagrams and banners are saved with them. The writer uses your own and shared case studies as house-style examples.</p><div id="libList"></div></div></dialog>
 
 <dialog id="refDlg" aria-labelledby="refH"><div class="dh"><h2 id="refH">Reference notes</h2><button class="btn sm" type="button" data-close>Close</button></div>
   <div class="db">
@@ -344,7 +345,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const words=s=>(String(s||"").trim().match(/\S+/g)||[]).length;
 const IDS=["client","anon","town","region","jobType","incident","spec","site","results","feedback","audience","level"];
-let me=null,aiReady=false,imagesReady=false,shots=[],dias=[],banner=null,factors=new Set(),out=null,refs=[],lib=[],pickedRefs=new Set(),photos={},slotTarget=null,currentId=null;
+let me=null,aiReady=false,imagesReady=false,shots=[],dias=[],banner=null,factors=new Set(),out=null,refs=[],lib=[],pickedRefs=new Set(),photos={},savedPhotos={},shared=false,slotTarget=null,currentId=null;
 
 async function api(path,opts={}){
   const r=await fetch(path,{method:opts.method||(opts.body?"POST":"GET"),headers:opts.body?{"Content-Type":"application/json"}:{},body:opts.body?JSON.stringify(opts.body):undefined,credentials:"same-origin"});
@@ -371,7 +372,7 @@ function route(){
 }
 async function boot(){try{const j=await api("/api/me",{quiet:1});me=j.user;aiReady=j.aiReady;imagesReady=j.imagesReady;}catch(e){me=null;}route();}
 $("#pendRefresh").addEventListener("click",boot);
-async function logout(){try{await api("/api/logout",{body:{}});}catch(e){}document.querySelectorAll("dialog[open]").forEach(d=>d.close());showAuth();}
+async function logout(){try{await api("/api/logout",{body:{}});}catch(e){}document.querySelectorAll("dialog[open]").forEach(d=>d.close());clearWork();out=null;lib=[];refs=[];showAuth();}
 $("#pendOut").addEventListener("click",logout);$("#logout").addEventListener("click",logout);
 $("#meBtn").addEventListener("click",()=>{$("#meInfo").textContent=`${me.name} · ${me.email}${me.isAdmin?" · admin":""}`;$("#pwMsg").textContent="";$("#meDlg").showModal();});
 $("#pwForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/password",{body:{current:$("#pCur").value,next:$("#pNew").value}});$("#pwMsg").textContent="Password changed.";$("#pCur").value=$("#pNew").value="";}catch(err){$("#pwMsg").textContent=err.message;}});
@@ -577,8 +578,11 @@ async function loadShared(){
 }
 function drawLib(){
   $("#libCount").textContent=lib.length?`(${lib.length})`:"";
-  $("#libList").innerHTML=lib.length?lib.map(x=>`<div class="item"><b>${esc(x.title)}</b><small>${esc(x.client||"Client not named")} · ${esc(x.region)} · ${esc(x.job_type)} · ${esc(x.author||"former user")}, ${esc(new Date(x.created_at).toLocaleDateString("en-GB"))}</small>
-    <div class="ia"><button class="btn sm" type="button" data-open="${x.id}">Open</button>${mine(x)?`<button class="btn sm" type="button" data-del="${x.id}">Remove</button>`:""}</div></div>`).join(""):`<p class="empty">No case studies saved yet. Save your first one and it becomes a style example for the next.</p>`;
+  const row=x=>`<div class="item"><b>${esc(x.title)}</b><small>${esc(x.client||"Client not named")} · ${esc(x.region)} · ${esc(x.job_type)} · ${esc(x.author||"former user")}, ${esc(new Date(x.updated_at||x.created_at).toLocaleDateString("en-GB"))}${(x.slots||[]).length?` · ${x.slots.length} photo${x.slots.length>1?"s":""}`:""}${x.shared?" · shared":""}</small>
+    <div class="ia"><button class="btn sm" type="button" data-open="${x.id}">Open</button>${mine(x)?`<button class="btn sm" type="button" data-del="${x.id}">Remove</button>`:""}</div></div>`;
+  const own=lib.filter(x=>x.user_id===me.id),sh=lib.filter(x=>x.user_id!==me.id&&x.shared),oth=lib.filter(x=>x.user_id!==me.id&&!x.shared);
+  const grp=(h,a,empty)=>`<h3 style="font-size:15px;margin:14px 0 6px">${h} (${a.length})</h3>`+(a.length?a.map(row).join(""):`<p class="hint">${empty}</p>`);
+  $("#libList").innerHTML=grp("Your case studies",own,"Nothing saved yet. Save one and it appears here, with its photos.")+grp("Shared by colleagues",sh,"Nobody has shared a case study yet.")+(me.isAdmin&&oth.length?grp("Colleagues' private case studies (visible to admins only)",oth,""):"");
 }
 function drawRefs(){
   $("#refCount").textContent=refs.length?`(${refs.length})`:"";
@@ -589,12 +593,18 @@ $("#refPick").addEventListener("change",e=>{const id=+e.target.dataset.pick;if(!
 $("#saveBtn").addEventListener("click",async e=>{
   if(!out){status("Write a case study first.",1);return;}
   const b=e.currentTarget;b.disabled=true;
-  try{const j=await api("/api/library",{body:{id:currentId,sections:out,inputs:readIn()}});currentId=j.id;persist();b.textContent="Saved";setTimeout(()=>drawOut(),1400);loadShared();}
-  catch(err){status(err.message,1);}finally{b.disabled=false;}
+  try{
+    shared=$("#shareChk").checked;
+    const j=await api("/api/library",{body:{id:currentId,sections:out,inputs:readIn(),shared,extras:{shots,bannerPrompt:$("#bPrompt").value}}});
+    if(j.id!==currentId)savedPhotos={};currentId=j.id;persist();
+    const failed=await syncImages(currentId,(n,t)=>{b.textContent=`Saving photos ${n} of ${t}…`;});
+    b.textContent="Saved";status(failed?`Saved, but ${failed} photo${failed>1?"s":""} didn't upload. Press Update in library to try again.`:shared?"Saved and shared with the team.":"Saved. Only you can see it.",!!failed);
+    setTimeout(()=>drawOut(),1400);loadShared();}
+  catch(err){status(err.message,1);drawOut();}finally{b.disabled=false;}
 });
 $("#libList").addEventListener("click",async e=>{
   const o=e.target.closest("[data-open]"),d=e.target.closest("[data-del]");
-  if(o){const x=lib.find(l=>l.id===+o.dataset.open);if(!x)return;writeIn(x.inputs||{});out={...x.sections,checks:[]};currentId=mine(x)?x.id:null;$("#sampleTag").hidden=true;drawOut();persist();$("#libDlg").close();}
+  if(o){const x=lib.find(l=>l.id===+o.dataset.open);if(!x)return;$("#libDlg").close();openEntry(x);}
   if(d){if(d.dataset.sure){try{await api("/api/library/"+d.dataset.del,{method:"DELETE"});if(currentId===+d.dataset.del){currentId=null;drawOut();}loadShared();}catch(err){d.textContent=err.message;}}else{d.dataset.sure=1;d.textContent="Confirm remove";}}
 });
 $("#rAdd").addEventListener("click",async()=>{
@@ -605,22 +615,74 @@ $("#rAdd").addEventListener("click",async()=>{
 });
 $("#refList").addEventListener("click",async e=>{const d=e.target.closest("[data-rdel]");if(!d)return;if(d.dataset.sure){try{await api("/api/refs/"+d.dataset.rdel,{method:"DELETE"});loadShared();}catch(err){d.textContent=err.message;}}else{d.dataset.sure=1;d.textContent="Confirm remove";}});
 
+/* ---------- Clearing and loading images ---------- */
+function clearWork(){
+  const urls=new Set([...Object.values(photos),...Object.values(savedPhotos),...dias.map(d=>d.url),banner].filter(u=>u&&u.startsWith("blob:")));
+  urls.forEach(u=>URL.revokeObjectURL(u));
+  photos={};savedPhotos={};shots=[];dias=[];banner=null;shared=false;currentId=null;pickedRefs.clear();
+  drawShots();drawDias();$("#banOut").innerHTML="";$("#bPrompt").value="";$("#bSugs").innerHTML="";$("#shareChk").checked=false;$("#imgMsg").textContent="";
+}
+async function loadImages(id,slots){
+  const got={};
+  await Promise.all((slots||[]).map(async k=>{try{const r=await fetch(`/api/library/${id}/images/${k}`,{credentials:"same-origin"});if(r.ok)got[k]=URL.createObjectURL(await r.blob());}catch(e){}}));
+  return got;
+}
+async function openEntry(x){
+  clearWork();
+  writeIn(x.inputs||{});out={...x.sections,checks:[]};currentId=mine(x)?x.id:null;shared=!!x.shared&&!!currentId;$("#shareChk").checked=shared;
+  const ex=x.extras||{};shots=ex.shots||[];drawShots();$("#bPrompt").value=ex.bannerPrompt||"";
+  $("#sampleTag").hidden=true;drawOut();persist();
+  if((x.slots||[]).length){status("Loading photos…");photos=await loadImages(x.id,x.slots);savedPhotos=currentId?{...photos}:{};drawSheet();status("");}
+}
+// Shrink photos before saving: longest edge 2000px, JPEG. SVG diagrams stay as SVG.
+async function prepImage(url){
+  const blob=await (await fetch(url)).blob();
+  if(blob.type==="image/svg+xml")return blob;
+  const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=url;});
+  const sc=Math.min(1,2000/Math.max(im.naturalWidth,im.naturalHeight));
+  if(sc===1&&blob.type==="image/jpeg"&&blob.size<1500000)return blob;
+  const c=document.createElement("canvas");c.width=Math.round(im.naturalWidth*sc);c.height=Math.round(im.naturalHeight*sc);
+  const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+  return await new Promise(ok=>c.toBlob(ok,"image/jpeg",0.85));
+}
+async function syncImages(id,onProgress){
+  const keys=Object.keys(SLOT_MAP).map(n=>SLOT_MAP[n]);
+  const todo=keys.filter(k=>(photos[k]||null)!==(savedPhotos[k]||null));
+  let n=0,failed=0;
+  for(const k of todo){
+    onProgress(++n,todo.length);
+    try{
+      if(photos[k]){const b=await prepImage(photos[k]);const r=await fetch(`/api/library/${id}/images/${k}`,{method:"PUT",headers:{"Content-Type":b.type||"image/jpeg"},body:b,credentials:"same-origin"});if(!r.ok)throw 0;}
+      else{await api(`/api/library/${id}/images/${k}`,{method:"DELETE"});}
+      if(photos[k])savedPhotos[k]=photos[k];else delete savedPhotos[k];
+    }catch(e){failed++;}
+  }
+  return failed;
+}
+
 /* ---------- Dialogs, new, inputs ---------- */
 $("#libBtn").addEventListener("click",()=>{loadShared();drawLib();$("#libDlg").showModal();});
 $("#refBtn").addEventListener("click",()=>{drawRefs();$("#refDlg").showModal();});
 document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>b.closest("dialog").close()));
 $("#newBtn").addEventListener("click",e=>{const b=e.currentTarget;if(!b.dataset.sure&&(out||readIn().spec)){b.dataset.sure=1;b.textContent="Clear everything?";setTimeout(()=>{delete b.dataset.sure;b.textContent="New case study";},3000);return;}
-  delete b.dataset.sure;b.textContent="New case study";writeIn({audience:$("#audience").value,level:$("#level").value});out=null;currentId=null;pickedRefs.clear();Object.values(photos).forEach(u=>URL.revokeObjectURL(u));photos={};shots=[];drawShots();dias.forEach(d=>URL.revokeObjectURL(d.url));dias=[];drawDias();$("#banOut").innerHTML="";$("#bPrompt").value="";$("#bSugs").innerHTML="";$("#sampleTag").hidden=true;drawOut();drawRefs();persist();status("");});
+  delete b.dataset.sure;b.textContent="New case study";writeIn({audience:$("#audience").value,level:$("#level").value});out=null;clearWork();$("#sampleTag").hidden=true;drawOut();drawRefs();persist();status("");});
 let it;$("#form").addEventListener("input",()=>{clearTimeout(it);it=setTimeout(()=>{scanTerms();persist();sheetSoon();},350);});
 $("#useHub").addEventListener("change",scanTerms);
 
 /* ---------- Boot ---------- */
 function loadDraft(){
   let saved=null;try{saved=JSON.parse(localStorage.getItem(dkey())||"null");}catch(e){}
-  pickedRefs.clear();
+  clearWork();
   if(saved&&saved.in){writeIn(saved.in);out=saved.out||null;currentId=saved.currentId||null;$("#sampleTag").hidden=!saved.example;}
+  if(currentId)restoreSaved(currentId);
   else{writeIn(EXAMPLE_IN);out={...EXAMPLE_OUT};currentId=null;$("#sampleTag").hidden=false;}
   drawOut();
+}
+async function restoreSaved(id){
+  try{const l=await api("/api/library");lib=l.items;const x=lib.find(e=>e.id===id&&mine(e));if(!x){currentId=null;persist();drawOut();return;}
+    shared=!!x.shared;$("#shareChk").checked=shared;const ex=x.extras||{};shots=ex.shots||[];drawShots();if(!$("#bPrompt").value)$("#bPrompt").value=ex.bannerPrompt||"";
+    if((x.slots||[]).length){photos=await loadImages(x.id,x.slots);savedPhotos={...photos};drawSheet();}
+  }catch(e){}
 }
 boot();
 }
